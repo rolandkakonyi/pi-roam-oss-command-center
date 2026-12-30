@@ -43,11 +43,11 @@ it("runs inspect and act from the first dashboard turn, then settles the actual 
 		{ principal: person },
 	);
 	const code = `
-		const doc = await api("rolandkakonyi__oss_dashboard");
+		const doc = await api("rolandkakonyi__oss_command_center");
 		if (!doc.includes("__inspect") || !doc.includes("__act")) throw new Error("Dashboard tools missing");
-		const { repos, login } = await tools.rolandkakonyi__oss_dashboard__inspect({});
+		const { repos, login } = await tools.rolandkakonyi__oss_command_center__inspect({});
 		const change = { op: "include", repo: login + "/" + repos[0].name };
-		return await tools.rolandkakonyi__oss_dashboard__act({command:JSON.stringify({op:"rules",change})});`;
+		return await tools.rolandkakonyi__oss_command_center__act({command:JSON.stringify({op:"rules",change})});`;
 	await server.host.root(async (ctx) => {
 		const pi = await (await ctx.get(Things, {})).pi({}, ctx);
 		const provider = await testModelProvider(

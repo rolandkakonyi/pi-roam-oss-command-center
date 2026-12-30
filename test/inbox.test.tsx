@@ -127,6 +127,7 @@ it("lets the maintainer choose a GitHub CLI identity on first launch", async () 
 		lastSync: "",
 		dashboardSession: "",
 	});
+	await screen.findByText("OSS Command Center");
 	await user.type(await screen.findByLabelText("GitHub username (optional)"), "Alice");
 	await user.click(screen.getByRole("button", { name: "Connect GitHub" }));
 	assert.deepEqual(commands, [{ op: "connect", login: "Alice" }]);

@@ -236,7 +236,7 @@ export class Github {
 			body,
 			headers: {
 				Authorization: `Bearer ${token}`,
-				"User-Agent": "pi-roam-oss-dashboard",
+				"User-Agent": "pi-roam-oss-command-center",
 				Accept: body ? "application/vnd.github+json" : "application/vnd.github.diff",
 				"Content-Type": "application/json",
 			},

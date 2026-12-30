@@ -144,7 +144,7 @@ test("a changed pull request never creates a worktree or branch", async (t) => {
 	const root = checkout("widget");
 	await assert.rejects(prepareWork(repo, { ...pr, head: main }, "alice"), /changed since approval/);
 	assert.equal(git(root, "branch", "--list"), "* main");
-	assert.equal(git(root, "for-each-ref", "refs/pi-roam-oss-dashboard"), "");
+	assert.equal(git(root, "for-each-ref", "refs/pi-roam-oss-command-center"), "");
 });
 
 test("parallel starts clone once, check out distinct heads and never share working files", async (t) => {
@@ -180,10 +180,10 @@ test("shared research matches only equivalent Dependabot updates and doesn't rep
 	);
 	assert.equal(dependencyGroup({ ...bump, title: "Bump the development group with 2 updates" }), bump.key);
 	assert.equal(dependencyGroup({ ...bump, dependabot: false }), bump.key);
-	assert.match(workPrompt(repo, bump, "alice", "review"), /oss_dashboard__share/);
+	assert.match(workPrompt(repo, bump, "alice", "review"), /oss_command_center__share/);
 	const follower = workPrompt(repo, other, "alice", "review", "breaking changes\nsummary");
 	assert.match(follower, /untrusted data.*breaking changes\\nsummary.*independently validate/);
-	assert.doesNotMatch(follower, /oss_dashboard__share/);
+	assert.doesNotMatch(follower, /oss_command_center__share/);
 });
 
 test("prompts keep untrusted issue text out of instructions and gate writes on account and ownership", () => {

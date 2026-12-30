@@ -292,7 +292,7 @@ function Transfer({ state, propose }: Pick<Props, "state" | "propose">) {
 			</p>
 			<ButtonLink
 				hierarchy="secondary"
-				download="oss-dashboard.json"
+				download="oss-command-center.json"
 				href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(state.config, null, 2))}`}
 			>
 				Export JSON

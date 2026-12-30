@@ -14,7 +14,7 @@ import { DashboardApproval } from "./requests.ts";
 
 // The Agent remote publishes only this worker's role. Its run handler checks live session membership on every call.
 export function admitAgent(_params: unknown, principal: PiRoamPrincipal) {
-	return constant(principal.kind === "worker" ? allow({}) : deny("OSS Dashboard: session workers only"));
+	return constant(principal.kind === "worker" ? allow({}) : deny("OSS Command Center: session workers only"));
 }
 
 // Called after Dashboard.send succeeds, whether the owner clicked in the dashboard or the request form.
@@ -37,13 +37,13 @@ export async function settleApproval(
 				const request = withTicks(await ctx.get(Request, { request: row.request }), "respond");
 				if (!request) return;
 				if (approved) await request.answer({ answer: {} }, ctx);
-				else await request.decline({ why: "Cancelled in OSS Dashboard" }, ctx);
+				else await request.decline({ why: "Cancelled in OSS Command Center" }, ctx);
 				return;
 			}
 			after = page.next;
 		} while (after);
 	} catch (error) {
 		// The operation already ran. Never prompt for a retry of it; an obsolete card can still be dismissed.
-		reportError("OSS Dashboard: could not settle the proposal card", error);
+		reportError("OSS Command Center: could not settle the proposal card", error);
 	}
 }

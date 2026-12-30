@@ -11,7 +11,7 @@ it("hosts the requested private session's native composer in the panel", async (
 	const session = await page.things.makeWorkspace({
 		kind: SessionWorkspace.name,
 		workspace: page.pi,
-		name: "OSS Dashboard",
+		name: "OSS Command Center",
 		by: { kind: "person", person: page.person },
 		input: { shared: false, location: null },
 	});

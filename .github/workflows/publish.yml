@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   verify:
-    if: github.repository == 'rolandkakonyi/pi-roam-oss-dashboard' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.repository == 'rolandkakonyi/pi-roam-oss-command-center' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     uses: ./.github/workflows/ci.yml
 
   publish:
@@ -39,7 +39,7 @@ jobs:
           node <<'NODE'
           const assert = require('node:assert/strict');
           const pkg = require('./package.json');
-          assert.equal(pkg.name, 'pi-roam-oss-dashboard');
+          assert.equal(pkg.name, 'pi-roam-oss-command-center');
           assert.equal(pkg.repository.url, `git+https://github.com/${process.env.GITHUB_REPOSITORY}.git`);
           assert.equal(pkg.version, process.env.RELEASE_VERSION);
           assert.equal(require('./plugin.json').version, pkg.version);

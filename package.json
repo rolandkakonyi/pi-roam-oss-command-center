@@ -1,8 +1,8 @@
 {
-	"name": "pi-roam-oss-dashboard",
+	"name": "pi-roam-oss-command-center",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/rolandkakonyi/pi-roam-oss-dashboard.git"
+		"url": "git+https://github.com/rolandkakonyi/pi-roam-oss-command-center.git"
 	},
 	"version": "0.1.0",
 	"description": "An agent-operated Pi Roam workspace for open source maintainers to triage issues, review pull requests and coordinate work across public GitHub repositories.",

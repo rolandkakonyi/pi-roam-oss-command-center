@@ -84,8 +84,8 @@ it("exposes tools by live worker role and requests review without executing a pr
 	);
 	t.after(() => worker.close(context));
 	const plugins = await worker.host.registry(HarnessPlugins, context);
-	const name = "rolandkakonyi.oss-dashboard.tools";
-	const namespace = "rolandkakonyi__oss_dashboard";
+	const name = "rolandkakonyi.oss-command-center.tools";
+	const namespace = "rolandkakonyi__oss_command_center";
 	const bounded = withAbortSignal(AbortSignal.timeout(10000), context);
 	await until(plugins, (p) => p.has(name), bounded);
 	const tools = () => plugins.value.get(name)?.value.tools ?? [];

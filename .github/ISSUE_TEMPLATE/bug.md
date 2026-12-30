@@ -7,7 +7,7 @@ Do not post security vulnerabilities, credentials, private URLs or session trans
 
 ### Environment
 
-- Pi Roam and dashboard versions or commits:
+- Pi Roam and OSS Command Center versions or commits:
 - OS on the Pi Roam server:
 - Browser and GitHub CLI versions, if relevant:
 

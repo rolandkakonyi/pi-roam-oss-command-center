@@ -1,4 +1,4 @@
-# OSS Dashboard
+# OSS Command Center
 
 Triage issues and pull requests across public GitHub repositories with a persistent [Pi Roam](https://pi.dev/) assistant. Ask what needs a reply, inspect a pull request, or start a work session without leaving the inbox. Each installation belongs to one maintainer.
 
@@ -7,8 +7,8 @@ Triage issues and pull requests across public GitHub repositories with a persist
 Use Pi Roam 1.12 or later in the 1.x series, Node.js 26.15.1 or later, Git and a current GitHub CLI with `gh auth token --user`. The plugin runs on the Pi Roam server, not in the browser. Use a trusted local machine with access to GitHub.com and your checkouts.
 
 1. On the server, run `gh auth login --hostname github.com` if needed. Check your username with `gh api --hostname github.com user --jq .login`. Never paste a token into the dashboard or a conversation.
-2. In **Plugins → Add plugin**, select a local checkout of this repository or use `git:github.com/rolandkakonyi/pi-roam-oss-dashboard` for the default branch. Review the source before installing. Apply the plugin when prompted.
-3. Open **OSS Dashboard** from Home. Connect the active GitHub CLI account or enter the username of another authenticated account. Configure a Pi Roam model provider for the assistant and coding sessions. The visual controls and monitoring work without inference.
+2. In **Plugins → Add plugin**, select a local checkout of this repository or use `git:github.com/rolandkakonyi/pi-roam-oss-command-center` for the default branch. Review the source before installing. Apply the plugin when prompted.
+3. Open **OSS Command Center** from Home. Connect the active GitHub CLI account or enter the username of another authenticated account. Configure a Pi Roam model provider for the assistant and coding sessions. The visual controls and monitoring work without inference.
 
 The dashboard pins the chosen GitHub login. Switching the terminal's active account doesn't switch the dashboard. If authentication becomes unavailable, restore the pinned login and reconnect. Work agents are instructed to check the active CLI identity before using authenticated operations and stop if it differs.
 
@@ -40,7 +40,7 @@ The assistant can read your current selection, navigate, explain rules, propose 
 
 Choose **Draft reply** to ask a work session for a proposed comment. When it finishes, **Use agent draft** opens the reply editor for that issue or pull request. It won’t overwrite text you’ve entered. Edit the comment, choose **Preview reply**, and check the destination and wording before approving. If the discussion or PR revision has changed, request a new draft.
 
-**Work** links to dedicated Pi Roam sessions. A task normally resumes its session if the revision is unchanged. Choose a fresh session to start over. The dashboard verifies the GitHub remote, looks for a primary checkout directly under `~/Developer`, or accepts an explicit checkout path. If multiple checkouts match, select one. Otherwise, it clones over public HTTPS. Managed clones and isolated worktrees live under `~/.local/share/pi-roam-oss-dashboard/<login>/`. Projects are matched by checkout, not display name. Open the work session in Coding for local changes and the native diff view.
+**Work** links to dedicated Pi Roam sessions. A task normally resumes its session if the revision is unchanged. Choose a fresh session to start over. The dashboard verifies the GitHub remote, looks for a primary checkout directly under `~/Developer`, or accepts an explicit checkout path. If multiple checkouts match, select one. Otherwise, it clones over public HTTPS. Managed clones and isolated worktrees live under `~/.local/share/pi-roam-oss-command-center/<login>/`. Projects are matched by checkout, not display name. Open the work session in Coding for local changes and the native diff view.
 
 **Dependabot** reviews require approval for the listed PRs and revisions. Up to three sessions validate independently. Matching single-package version changes can share upstream research; ambiguous updates are reviewed separately. Merging always requires a separate approval per PR.
 

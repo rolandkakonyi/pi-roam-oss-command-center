@@ -71,7 +71,7 @@ function agentTools(role: string): CodeModeTool[] {
 				try {
 					const receipt = await raiseAsAgents(
 						DashboardApproval,
-						{ input: result.proposal, why: "Review the proposed OSS Dashboard action before it runs." },
+						{ input: result.proposal, why: "Review the proposed OSS Command Center action before it runs." },
 						context,
 					);
 					return answered({ ...result, receipt, applied: false });
@@ -80,7 +80,7 @@ function agentTools(role: string): CodeModeTool[] {
 						...result,
 						applied: false,
 						warning:
-							"Could not deliver a request card. Review the pending proposal in OSS Dashboard. Do not retry the command.",
+							"Could not deliver a request card. Review the pending proposal in OSS Command Center. Do not retry the command.",
 					});
 				}
 			},
@@ -98,8 +98,8 @@ export default defineFacet((host) => {
 			if (!tools.length) return extensions.set([]);
 			const description =
 				value === "work"
-					? "OSS Dashboard: share dependency upgrade research."
-					: "OSS Dashboard: inspect the portfolio and operate the maintainer inbox.";
+					? "OSS Command Center: share dependency upgrade research."
+					: "OSS Command Center: inspect the portfolio and operate the maintainer inbox.";
 			extensions.set([
 				defineExtension({
 					name: dashboard.id("tools"),

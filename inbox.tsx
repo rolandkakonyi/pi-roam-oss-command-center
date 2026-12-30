@@ -86,7 +86,7 @@ function Connect({ state, busy, error, send }: InboxProps) {
 				}}
 			>
 				<span className={styles.brand}>
-					<InboxIcon /> OSS Dashboard
+					<InboxIcon /> OSS Command Center
 				</span>
 				<h1>{state.suspended ? "Restore GitHub access" : "Your open source inbox"}</h1>
 				<p>
@@ -795,9 +795,9 @@ function Dashboard(props: InboxProps) {
 					</div>
 				</main>
 				{chat && (
-					<aside aria-label="Dashboard assistant" className={styles.chat}>
+					<aside aria-label="Command Center assistant" className={styles.chat}>
 						<div className={styles.chatHead}>
-							<strong>Dashboard assistant</strong>
+							<strong>Command Center assistant</strong>
 							<Button hierarchy="tertiary" disabled={busy} onClick={() => send({ op: "session" })}>
 								{state.dashboardSession ? "New session" : "Start session"}
 							</Button>

@@ -1,6 +1,6 @@
-# Contributing to OSS Dashboard
+# Contributing to OSS Command Center
 
-Small fixes and documentation improvements can go straight to a pull request. Discuss larger features, changes to rule semantics and new agent permissions in [Issues](https://github.com/rolandkakonyi/pi-roam-oss-dashboard/issues) first. Do not disclose vulnerabilities in a public issue or pull request.
+Small fixes and documentation improvements can go straight to a pull request. Discuss larger features, changes to rule semantics and new agent permissions in [Issues](https://github.com/rolandkakonyi/pi-roam-oss-command-center/issues) first. Do not disclose vulnerabilities in a public issue or pull request.
 
 ## Run locally
 
@@ -34,6 +34,6 @@ Explain the problem and result, list checks and any gaps, and include redacted s
 
 Maintainers: align `package.json`, `package-lock.json` and `plugin.json`, and give the release a `## [<version>]` heading in the changelog. Run the checks above and inspect the package contents before publication.
 
-The [npm trust configuration](https://docs.npmjs.com/cli/v12/commands/npm-trust/) requires an existing package. An authorized maintainer must publish the first version with two-factor authentication. For subsequent releases, configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `pi-roam-oss-dashboard`: GitHub Actions, `rolandkakonyi/pi-roam-oss-dashboard`, workflow `publish.yml`, no environment, permission to publish. Configure it close to the next release: an unused new binding expires after two days.
+The [npm trust configuration](https://docs.npmjs.com/cli/v12/commands/npm-trust/) requires an existing package. An authorized maintainer must publish the first version with two-factor authentication. For subsequent releases, configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `pi-roam-oss-command-center`: GitHub Actions, `rolandkakonyi/pi-roam-oss-command-center`, workflow `publish.yml`, no environment, permission to publish. Configure it close to the next release: an unused new binding expires after two days.
 
-Run **Publish to npm** manually on the default branch and enter the exact version without a `v` prefix. CI checks the selected commit before the publish job uses OIDC and public provenance. Stable versions use `latest`; prereleases use `next`. No npm token is needed. Pushes, tags and GitHub Releases do not publish. Verify the resulting version with `npm view pi-roam-oss-dashboard@<version> version`.
+Run **Publish to npm** manually on the default branch and enter the exact version without a `v` prefix. CI checks the selected commit before the publish job uses OIDC and public provenance. Stable versions use `latest`; prereleases use `next`. No npm token is needed. Pushes, tags and GitHub Releases do not publish. Verify the resulting version with `npm view pi-roam-oss-command-center@<version> version`.

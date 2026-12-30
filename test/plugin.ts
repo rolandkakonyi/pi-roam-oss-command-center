@@ -7,7 +7,7 @@ import type { TestContext } from "node:test";
 // Chord refuses built-in contracts under the plugin's own node_modules. Stage the plugin
 // apart from the installed Pi runtime, just as on a maintainer's machine.
 const source = join(import.meta.dirname, "..");
-const temporary = async () => realpath(await mkdtemp(join(tmpdir(), "pi-roam-oss-dashboard-")));
+const temporary = async () => realpath(await mkdtemp(join(tmpdir(), "pi-roam-oss-command-center-")));
 const clean = (root: string) => rm(root, { recursive: true, force: true });
 
 async function copyPlugin(root: string) {
