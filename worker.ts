@@ -59,7 +59,7 @@ function agentTools(role: string): CodeModeTool[] {
 			name: agentTool(dashboard.name, "act"),
 			scope: "main",
 			description:
-				"Send one dashboard command as a JSON string (navigate, refresh, rules, snooze, read, work, batch or publish). A proposal is not applied. Stop for the maintainer to decide in the UI and inspect again after settlement. Never take a request receipt or status as evidence of success.",
+				"Send one dashboard command as a JSON string (navigate, refresh, rules, snooze, read, work, readDraft, batch or publish). A proposal is not applied. Stop for the maintainer to decide in the UI and inspect again after settlement. Never take a request receipt or status as evidence of success.",
 			parameters: obj({ command: str({ min: 1, max: 500000 }) }),
 			structuredOutputSchema: jsonValue(),
 			async execute({ command }, _api, context) {

@@ -83,6 +83,7 @@ it("runs and resumes work in isolated sessions under the same checkout and repor
 			ctx,
 		);
 		const work = { checkout, folder, name: "Review #5", prompt: "Review the change", requestId: uuidv7() };
+		const startedAt = new Date().toISOString();
 		const first = await sessions.launch(work, ctx);
 		const project = ids.workspace(first.project);
 		const location = (await nearestDefaults(project, ctx)).location;
@@ -93,11 +94,12 @@ it("runs and resumes work in isolated sessions under the same checkout and repor
 		const job: Job = {
 			...first,
 			key: "repo#5",
+			task: { key: "repo#5", updatedAt: "" },
 			action: "review",
 			folder,
 			status: "working",
 			head: "abc",
-			updatedAt: new Date().toISOString(),
+			updatedAt: startedAt,
 		};
 		const session = ids.session(first.session);
 		const view = await ctx.get(Workspace, { workspace: session });
@@ -109,6 +111,8 @@ it("runs and resumes work in isolated sessions under the same checkout and repor
 		);
 		assert.notEqual(result.attention, "failed");
 		assert.equal(await sessions.latest(job, ctx), "Reviewed.");
+		assert.equal(await sessions.latest(job, ctx, true), "Reviewed.");
+		assert.equal(await sessions.latest({ ...job, updatedAt: "2099-01-01T00:00:00Z" }, ctx, true), "");
 		await assert.rejects(sessions.latest({ ...job, project: pi }, ctx), /original project/);
 		assert.deepEqual(await sessions.statuses([job], ctx), { [first.session]: "idle" });
 		assert.deepEqual(

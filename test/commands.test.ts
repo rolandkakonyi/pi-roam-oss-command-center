@@ -24,6 +24,7 @@ test("accepted commands preserve the selected items, options and exact public re
 		{ op: "rules", change: { op: "include", repo: "owner/project" } },
 		{ op: "read", ids: [`2026-01-03T13:00:00Z:item:${key}`] },
 		{ op: "work", key, action: "investigate" },
+		{ op: "readDraft", key },
 		{ op: "work", key, action: "plan", checkout: resolve("my checkout"), fresh: true },
 		{ op: "batch", keys: [key, "R_xyz#2"] },
 		{ op: "publish", key, mutation: { kind: "reply", body: "  Keep whitespace\n\nSecond line." } },
@@ -115,5 +116,15 @@ test("only an empty deadline wakes items; snoozes require real future instants w
 
 test("the guide gives a valid command example for each agent operation and no maintainer-only commands", () => {
 	const operations = Array.from(commandGuide.matchAll(/^(\{.+?\}) /gm), ([, json]) => parseCommand(json).op);
-	assert.deepEqual(operations.sort(), ["batch", "navigate", "publish", "read", "refresh", "rules", "snooze", "work"]);
+	assert.deepEqual(operations.sort(), [
+		"batch",
+		"navigate",
+		"publish",
+		"read",
+		"readDraft",
+		"refresh",
+		"rules",
+		"snooze",
+		"work",
+	]);
 });

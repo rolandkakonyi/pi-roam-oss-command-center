@@ -1,10 +1,10 @@
 import { Button, ButtonLink, IconButton, Input, TextArea } from "@earendil-works/elanor-react";
 import { ArrowBackIcon, HistoryIcon, OpenInNewIcon, RefreshIcon } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import type { Detail, Item, Repo, WorkAction } from "./model.ts";
 import type { Command, State } from "./state.ts";
-import { jobFor } from "./triage.ts";
+import { canReadDraft, jobFor } from "./triage.ts";
 
 export function Stamp({ at }: { at: string }) {
 	const date = new Date(at);
@@ -166,15 +166,30 @@ type ItemPaneProps = {
 	busy: boolean;
 	send: (cmd: Command) => Promise<void>;
 	detail: (key: string) => Promise<Detail>;
+	readDraft: (key: string) => Promise<string>;
 	openSession: (id: string) => void;
 	close: () => void;
 	select: (key: string) => void;
 };
 
-export function ItemPane({ item, repo, state, busy, send, detail, openSession, close, select }: ItemPaneProps) {
+export function ItemPane({
+	item,
+	repo,
+	state,
+	busy,
+	send,
+	detail,
+	readDraft,
+	openSession,
+	close,
+	select,
+}: ItemPaneProps) {
 	const [checkout, setCheckout] = useState("");
 	const [fresh, setFresh] = useState(false);
 	const [reply, setReply] = useState("");
+	const composer = useRef<HTMLDetailsElement>(null);
+	const [loading, setLoading] = useState(false);
+	const [draftError, setDraftError] = useState("");
 	const { key } = item;
 	const pr = item.kind === "pr";
 	const linked = state.items.filter(
@@ -190,6 +205,22 @@ export function ItemPane({ item, repo, state, busy, send, detail, openSession, c
 	const queued = state.queue.some((entry) => entry.key === key);
 	const locked = busy || repo.archived || !!state.proposal;
 	const canWrite = ["ADMIN", "MAINTAIN", "WRITE"].includes(repo.permission);
+	async function insertDraft() {
+		setLoading(true);
+		setDraftError("");
+		try {
+			const body = await readDraft(key);
+			setReply((text) => text || body);
+			if (composer.current) {
+				composer.current.open = true;
+				composer.current.querySelector("textarea")?.focus();
+			}
+		} catch (error) {
+			setDraftError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setLoading(false);
+		}
+	}
 	function work(action: WorkAction) {
 		return send({
 			op: "work",
@@ -261,6 +292,16 @@ export function ItemPane({ item, repo, state, busy, send, detail, openSession, c
 						<span className={styles.meta}>
 							{workNames[job.action]} · {job.status}
 						</span>
+						{!repo.archived && canReadDraft(job, item) && (
+							<Button hierarchy="secondary" disabled={locked || loading || !!reply} onClick={insertDraft}>
+								{loading ? "Loading draft…" : "Use agent draft"}
+							</Button>
+						)}
+						{draftError && (
+							<span role="alert" className={styles.error}>
+								{draftError}
+							</span>
+						)}
 					</div>
 				)}
 				{repo.archived ? (
@@ -312,7 +353,7 @@ export function ItemPane({ item, repo, state, busy, send, detail, openSession, c
 								</details>
 							</>
 						)}
-						<details className={styles.fold}>
+						<details ref={composer} className={styles.fold}>
 							<summary>Reply or {pr ? "merge" : "close"} on GitHub</summary>
 							<div className={styles.stack}>
 								<TextArea

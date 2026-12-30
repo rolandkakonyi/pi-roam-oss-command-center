@@ -41,6 +41,7 @@ const command = union([
 	obj({ op: lit("snooze"), keys, until: str() }),
 	obj({ op: lit("read"), ids: { ...arr(id, { min: 1 }), uniqueItems: true } }),
 	obj({ op: lit("work"), key, action: oneOf(...actions), fresh: opt(bool()), checkout: opt(str()) }),
+	obj({ op: lit("readDraft"), key }),
 	obj({ op: lit("batch"), keys }),
 	obj({ op: lit("publish"), key, mutation }),
 	obj({ op: lit("approve"), id }),
@@ -86,5 +87,6 @@ export const commandGuide = `Send one JSON command at a time. Use exact item key
 {"op":"snooze","keys":["R_abc#1"],"until":""} wakes items. To snooze, set until to a future ISO timestamp including seconds and time zone.
 {"op":"read","ids":["notification-id"]} marks notifications read.
 {"op":"work","key":"R_abc#1","action":"review"} starts or resumes work. Actions: ${actions.join(", ")}. Optional fresh: true for a new session, checkout: absolute path for a specific local checkout.
+{"op":"readDraft","key":"R_abc#1"} reads the completed public reply draft for that item. Check it before proposing publication.
 {"op":"batch","keys":["R_abc#1","R_def#2"]} proposes a Dependabot review batch.
 {"op":"publish","key":"R_abc#1","mutation":{"kind":"reply","body":"Proposed public reply"}} proposes an action for human review. Other mutations: {"kind":"close"} for an issue, {"kind":"merge"} for a pull request.`;

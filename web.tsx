@@ -72,6 +72,13 @@ function App() {
 			return held.held.data.snapshot ? <Screen held={held.held} /> : <p>Waiting for the local owner’s dashboard…</p>;
 	}
 }
+function readResult(result: { kind: "failed"; error: string } | { kind: "done"; value: string }) {
+	if (result.kind === "failed") throw new Error(result.error);
+	const reply = JSON.parse(result.value);
+	if (reply.error) throw new Error(reply.error);
+	return reply;
+}
+
 function Screen({ held }: { held: Held<typeof Dashboard, typeof fields> }) {
 	const { snapshot } = held.data;
 	const state = useMemo(() => JSON.parse(snapshot) as State, [snapshot]);
@@ -93,13 +100,7 @@ function Screen({ held }: { held: Held<typeof Dashboard, typeof fields> }) {
 		[action.overlap, plain],
 	);
 	const detail = useCallback(
-		async (key: string): Promise<Detail> => {
-			const result = await read((ctx) => plain.detail({ key }, ctx));
-			if (result.kind === "failed") throw new Error(result.error);
-			const reply = JSON.parse(result.value);
-			if (reply.error) throw new Error(reply.error);
-			return reply;
-		},
+		async (key: string): Promise<Detail> => readResult(await read((ctx) => plain.detail({ key }, ctx))),
 		[read, plain],
 	);
 	return (
@@ -107,6 +108,10 @@ function Screen({ held }: { held: Held<typeof Dashboard, typeof fields> }) {
 			state={state}
 			send={send}
 			detail={detail}
+			readDraft={async (key) => {
+				const command: Command = { op: "readDraft", key };
+				return readResult(await read((ctx) => plain.send({ command: JSON.stringify(command) }, ctx))).body;
+			}}
 			busy={action.pending}
 			error={error}
 			panel={state.dashboardSession ? <Panel key={state.dashboardSession} session={state.dashboardSession} /> : null}

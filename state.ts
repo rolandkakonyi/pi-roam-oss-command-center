@@ -31,6 +31,7 @@ export type Command =
 	| { op: "snooze"; keys: string[]; until: string }
 	| { op: "read"; ids: string[] }
 	| { op: "work"; key: string; action: WorkAction; fresh?: boolean; checkout?: string }
+	| { op: "readDraft"; key: string }
 	| { op: "batch"; keys: string[] }
 	| { op: "publish"; key: string; mutation: Mutation }
 	| { op: "approve"; id: string }

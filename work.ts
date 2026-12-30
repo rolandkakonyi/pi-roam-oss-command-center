@@ -177,7 +177,7 @@ export function dependencyGroup(item: Item): string {
 const instructions: Record<WorkAction, string> = {
 	investigate: "Investigate the cause and impact. Report evidence and suggested next steps, without changing code.",
 	plan: "Propose an implementation and verification plan. Do not edit code.",
-	draft: "Draft a public reply for maintainer review. Do not post or edit code.",
+	draft: 'Draft a public reply for maintainer review. Do not post or edit code. If ready, start your final answer with "Public reply:" on its own line, then only the proposed GitHub comment. Omit that prefix if blocked.',
 	review:
 		"Review the exact change for correctness, regressions and missing tests. Run only authorized checks and report findings with evidence. Do not edit code.",
 	implement: "Implement the requested change on this worktree's feature branch. Validate and report any limitations.",

@@ -126,6 +126,32 @@ it("requires approval before work from outsiders, and checks current head again 
 	await approve();
 	assert.equal(data.state.jobs.length, 1);
 });
+it("keeps a linked issue draft on its intended discussion and requires a separate public approval", async () => {
+	const pull = { ...pr(2), dependabot: false, linked: [1] };
+	const issue = { ...pr(1), kind: "issue" as const, head: "", dependabot: false };
+	const { data, svc, send, writes, agent, approve } = fixture([issue, pull]);
+	await send({ op: "work", key: pull.key, action: "review" });
+	data.state.jobs[0].status = "idle";
+	await send({ op: "work", key: issue.key, action: "draft" });
+	assert.equal(data.state.jobs.length, 1);
+	const read = { op: "readDraft" as const, key: issue.key };
+	await assert.rejects(send(read), /No completed draft/);
+	data.state.jobs[0].status = "idle";
+	await assert.rejects(send(read), /No public reply/);
+	const body = "Thanks for reporting.\n\nReproduced on main.";
+	svc.sessions.latest = async () => `Public reply:\n${body}`;
+	await assert.rejects(send({ ...read, key: pull.key }), /No completed draft/);
+	assert.deepEqual(await send(read), { body });
+	assert.deepEqual(await agent("desk", { op: "act", command: JSON.stringify(read) }), { body });
+	assert.equal(data.state.proposal, undefined);
+	await send({ op: "publish", key: issue.key, mutation: { kind: "reply", body } });
+	assert.deepEqual(writes, []);
+	await approve();
+	assert.deepEqual(writes, [issue.key]);
+	issue.updatedAt = "2026-03-19T15:10:00Z";
+	await assert.rejects(send(read), /No completed draft/);
+});
+
 it("shares research within approved batches, uses independent sessions and enforces the cap", async () => {
 	const items = [pr(1), pr(2, 1), pr(3), pr(4), pr(5)];
 	const { data, send, approve, svc, launches, agent } = fixture(items);

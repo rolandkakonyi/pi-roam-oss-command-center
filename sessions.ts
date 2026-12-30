@@ -212,12 +212,22 @@ export class Sessions {
 	}
 
 	// SessionControl filters out thinking and tool calls and orders completed answers oldest first.
-	async latest(job: Job, ctx: ServerContext): Promise<string> {
+	async latest(job: Job, ctx: ServerContext, currentTaskOnly = false): Promise<string> {
 		return this.runtime.value.host.root(async (root) => {
 			const session = sessionOf(await workSession(job, root));
 			const control = await root.get(SessionControl, { session });
-			const { answers } = await control.answer({ entries: ANSWER_ENTRIES_MAX }, root);
-			return answers.at(-1)?.text ?? "";
+			const { answers, state } = await control.answer({ entries: ANSWER_ENTRIES_MAX }, root);
+			const answer = answers.at(-1);
+			if (
+				currentTaskOnly &&
+				(state !== "idle" ||
+					!answer ||
+					answer.at < Date.parse(job.updatedAt) ||
+					answer.author?.kind !== "plugin" ||
+					answer.author.plugin !== dashboard.name)
+			)
+				return "";
+			return answer?.text ?? "";
 		}, ctx);
 	}
 

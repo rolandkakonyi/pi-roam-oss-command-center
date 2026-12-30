@@ -89,6 +89,7 @@ async function render(initial: State, phone = false) {
 				busy={false}
 				panel={<p>Assistant conversation</p>}
 				openSession={() => {}}
+				readDraft={async (key) => `Thanks for reporting ${key}.`}
 				detail={async (key) => ({
 					body: `Details of ${key}`,
 					comments: [],
@@ -170,6 +171,43 @@ it("shares a typed filter with the session and requests approval before publishi
 	]);
 	await user.click(approve);
 	assert.deepEqual(commands.at(-1), { op: "approve", id: "reply-id" });
+});
+
+it("opens a completed draft for editing without replacing text or bypassing preview", async () => {
+	const { user, screen, commands } = await render({
+		...dashboard(),
+		jobs: [
+			{
+				key: issue.key,
+				task: issue,
+				status: "idle",
+				session: "work",
+				project: "project",
+				folder: "/tree",
+				head: "",
+				action: "draft",
+				updatedAt: now,
+			},
+		],
+	});
+	await user.click(await screen.findByText(issue.title));
+	const insert = await screen.findByRole("button", { name: "Use agent draft" });
+	await user.click(insert);
+	const field = await screen.findByRole("textbox", { name: "Public reply" });
+	assert.equal((field as HTMLTextAreaElement).value, "Thanks for reporting R#1.");
+	await user.type(field, " Reproduced!");
+	assert.equal((insert as HTMLButtonElement).disabled, true);
+	assert.deepEqual(
+		commands.map((c) => c.op),
+		["navigate"],
+	);
+	await user.click(screen.getByRole("button", { name: "Preview reply" }));
+	assert.deepEqual(commands.at(-1), {
+		op: "publish",
+		key: issue.key,
+		mutation: { kind: "reply", body: "Thanks for reporting R#1. Reproduced!" },
+	});
+	await screen.findByRole("button", { name: "Approve" });
 });
 
 it("separates routine bot updates and excludes queued reviews from a new batch", async () => {

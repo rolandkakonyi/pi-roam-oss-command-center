@@ -38,6 +38,8 @@ The assistant can read your current selection, navigate, explain rules, propose 
 
 > Investigate the selected issue. When the session finishes, use its findings to draft a response for my approval.
 
+Choose **Draft reply** to ask a work session for a proposed comment. When it finishes, **Use agent draft** opens the reply editor for that issue or pull request. It won’t overwrite text you’ve entered. Edit the comment, choose **Preview reply**, and check the destination and wording before approving. If the discussion or PR revision has changed, request a new draft.
+
 **Work** links to dedicated Pi Roam sessions. A task normally resumes its session if the revision is unchanged. Choose a fresh session to start over. The dashboard verifies the GitHub remote, looks for a primary checkout directly under `~/Developer`, or accepts an explicit checkout path. If multiple checkouts match, select one. Otherwise, it clones over public HTTPS. Managed clones and isolated worktrees live under `~/.local/share/pi-roam-oss-dashboard/<login>/`. Projects are matched by checkout, not display name. Open the work session in Coding for local changes and the native diff view.
 
 **Dependabot** reviews require approval for the listed PRs and revisions. Up to three sessions validate independently. Matching single-package version changes can share upstream research; ambiguous updates are reviewed separately. Merging always requires a separate approval per PR.

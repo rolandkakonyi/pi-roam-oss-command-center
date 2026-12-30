@@ -23,6 +23,16 @@ export function jobFor(state: State, item: Item): Job | undefined {
 	return state.jobs.find((job) => job.key === linkedKey);
 }
 
+export function canReadDraft(job: Job | undefined, item: Item) {
+	return (
+		job?.action === "draft" &&
+		job.status === "idle" &&
+		job.task.key === item.key &&
+		job.task.updatedAt === item.updatedAt &&
+		(item.kind !== "pr" || job.head === item.head)
+	);
+}
+
 function pullRequest(repo: Repo, item: Item, mine: boolean): Triage {
 	if (failed(item)) return { lane: "attention", reason: "Checks failed" };
 	if (item.mergeState === "DIRTY") return { lane: "attention", reason: "Merge conflicts" };
@@ -120,14 +130,14 @@ export function jobAlerts(previous: State, next: State, now: string): State {
 	for (const job of next.jobs) {
 		const reason = jobReason(job);
 		if (!reason || before.get(job.session) === job.status) continue;
-		const item = next.items.find((i) => i.key === job.key);
+		const item = next.items.find((i) => i.key === job.task.key);
 		const repo = item && next.repos.find((r) => r.id === item.repoId);
-		const label = repo && item ? subject(repo, item) : job.key;
+		const label = repo && item ? subject(repo, item) : job.task.key;
 		additions.push({
 			id: `${now}:job:${job.session}:${job.status}`,
 			at: now,
 			read: false,
-			key: job.key,
+			key: job.task.key,
 			text: `${label}: ${reason}`,
 		});
 	}

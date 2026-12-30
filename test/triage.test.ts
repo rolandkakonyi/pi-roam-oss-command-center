@@ -57,6 +57,7 @@ const pr: Item = {
 };
 const job: Job = {
 	key: issue.key,
+	task: issue,
 	session: "session",
 	project: "project",
 	folder: "/repo",

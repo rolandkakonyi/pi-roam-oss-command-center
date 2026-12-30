@@ -20,7 +20,7 @@ import {
 import { evaluate, inclusion, propose, ruleGuide } from "./rules.ts";
 import type { Sessions } from "./sessions.ts";
 import type { Command, State } from "./state.ts";
-import { classify, jobAlerts, jobFor, reconcile } from "./triage.ts";
+import { canReadDraft, classify, jobAlerts, jobFor, reconcile } from "./triage.ts";
 import { prepareWork, workPrompt } from "./work.ts";
 
 type Context = Ctx<PiRoamPrincipal>;
@@ -111,6 +111,7 @@ async function launch(data: Data, cmd: Extract<Command, { op: "work" }>, svc: Se
 		(linkedIssue
 			? `\nThis session also tracks PR #${linkedIssue.number} at ${linkedIssue.head}. Stop if its head changes.`
 			: "");
+	const startedAt = iso();
 	const result = await svc.sessions.launch(
 		{ name: workSummary(repo, item), checkout, folder, prompt, requestId: randomUUID(), existing },
 		ctx,
@@ -122,7 +123,8 @@ async function launch(data: Data, cmd: Extract<Command, { op: "work" }>, svc: Se
 		key: linkedIssue ? linkedIssue.key : item.key,
 		status: "working",
 		head: linkedIssue ? linkedIssue.head : item.head,
-		updatedAt: iso(),
+		task: { key: item.key, updatedAt: item.updatedAt },
+		updatedAt: startedAt,
 	};
 	state.jobs = [job, ...state.jobs.filter((j) => j.session !== job.session)];
 	if (item.dependabot) data.groups[job.session] = group ?? item.key;
@@ -255,6 +257,15 @@ export async function command(data: Data, cmd: Command, svc: Services, ctx: Cont
 			return {};
 	}
 	suspended(state);
+	if (cmd.op === "readDraft") {
+		const { item } = eligible(state, cmd.key);
+		const job = jobFor(state, item);
+		if (!job || !canReadDraft(job, item)) throw new Error("No completed draft for this revision.");
+		const answer = await svc.sessions.latest(job, ctx, true);
+		const body = /^Public reply:[ \t]*\r?\n([\s\S]+)$/.exec(answer)?.[1];
+		if (!body?.trim()) throw new Error("No public reply found. Check the work session.");
+		return { body };
+	}
 	if (cmd.op === "refresh") {
 		await refresh(data, svc.github(state.login));
 		return { lastSync: data.state.lastSync };

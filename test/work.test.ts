@@ -125,6 +125,7 @@ test("isolated checkout uses the approved pull ref, preserves local state and re
 		folder: result.folder,
 		head: pr.head,
 		key: pr.key,
+		task: pr,
 		action: "review",
 		session: "s",
 		project: "p",

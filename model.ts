@@ -41,7 +41,9 @@ export type Detail = { body: string; comments: Comment[]; diff: string; checks: 
 export type Mutation = { kind: "reply"; body: string } | { kind: "close" } | { kind: "merge" };
 export type WorkAction = "investigate" | "plan" | "implement" | "review" | "draft" | "fix";
 export type Job = {
+	// The checkout stays pinned to its PR even when the latest task targets a linked issue.
 	key: string;
+	task: Pick<Item, "key" | "updatedAt">;
 	session: string;
 	project: string;
 	folder: string;

@@ -30,6 +30,7 @@ type InboxProps = {
 	state: State;
 	send: (cmd: Command) => Promise<void>;
 	detail: (key: string) => Promise<Detail>;
+	readDraft: (key: string) => Promise<string>;
 	panel: ReactNode;
 	openSession: (id: string) => void;
 	busy: boolean;
@@ -377,6 +378,7 @@ function ItemList(props: AreaProps) {
 					state={state}
 					send={send}
 					detail={detail}
+					readDraft={props.readDraft}
 					busy={busy}
 					openSession={openSession}
 					close={() => select("")}
@@ -489,9 +491,10 @@ function Work({ state, filter, go, openSession }: AreaProps) {
 	const byKey = new Map(state.items.map((item) => [item.key, item]));
 	const repoNames = new Map(state.repos.map((repo) => [repo.id, repoName(repo)]));
 	const jobs = [...state.queue, ...state.jobs].flatMap((entry) => {
-		const item = byKey.get(entry.key);
-		const label = item ? `${repoNames.get(item.repoId)} #${item.number}` : entry.key;
 		const job = "session" in entry ? entry : undefined;
+		const key = job ? job.task.key : entry.key;
+		const item = byKey.get(key);
+		const label = item ? `${repoNames.get(item.repoId)} #${item.number}` : key;
 		const activity = "action" in entry ? workNames[entry.action] : entry.group;
 		const status = job?.status ?? "queued";
 		return matches(filter, label, item?.title ?? "", status, activity)
