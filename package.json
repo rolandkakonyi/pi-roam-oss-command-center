@@ -1,0 +1,47 @@
+{
+	"name": "pi-roam-oss-dashboard",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/rolandkakonyi/pi-roam-oss-dashboard.git"
+	},
+	"version": "0.1.0",
+	"description": "An agent-operated Pi Roam workspace for open source maintainers to triage issues, review pull requests and coordinate work across public GitHub repositories.",
+	"keywords": [
+		"pi-roam-plugin",
+		"github",
+		"oss",
+		"maintainers"
+	],
+	"files": [
+		"*.ts",
+		"*.tsx",
+		"*.css",
+		"plugin.json",
+		"tsconfig.json",
+		"CHANGELOG.md"
+	],
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@testing-library/dom": "10.4.2",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test:page": "node --disable-warning=ExperimentalWarning test/plugin.ts"
+	},
+	"license": "MIT"
+}

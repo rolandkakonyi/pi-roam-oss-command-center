@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
+import { command, fromAgent, refresh, tick } from "../engine.ts";
+import type { Item, Repo } from "../model.ts";
+import { empty } from "../operations.ts";
+import { propose } from "../rules.ts";
+import type { Command } from "../state.ts";
+
+const login = "maintainer";
+const now = "2026-03-19T15:00:00Z";
+const repo: Repo = {
+	id: "R",
+	name: "project",
+	owner: login,
+	permission: "ADMIN",
+	stars: 1,
+	forks: 0,
+	topics: [],
+	language: "",
+	archived: false,
+	fork: false,
+	template: false,
+	updatedAt: now,
+};
+function pr(number: number, group = number): Item {
+	return {
+		key: `R#${number}`,
+		repoId: "R",
+		number,
+		kind: "pr",
+		head: "a".repeat(40),
+		createdAt: now,
+		updatedAt: now,
+		title: `Bump test-${group} from 1 to 2`,
+		author: "dependabot",
+		url: "",
+		labels: [],
+		involved: false,
+		lastActor: "",
+		comments: 0,
+		draft: false,
+		external: false,
+		dependabot: true,
+		mergeState: "CLEAN",
+		review: "",
+		checks: "SUCCESS",
+		linked: [],
+	};
+}
+const ctx = BACKGROUND_CONTEXT as Parameters<typeof command>[3];
+function fixture(items: Item[]) {
+	const data = empty();
+	Object.assign(data.state, {
+		login,
+		dashboardSession: "desk",
+		repos: [repo],
+		items,
+		rules: propose(data.state.rules, [repo], login, now, { op: "include", repo: "maintainer/project" }).next,
+	});
+	const launches: string[] = [],
+		writes: string[] = [];
+	const github = {
+		verify: async () => {},
+		repos: async () => [repo],
+		items: async () => items,
+		current: async (_r: Repo, i: Item) => i,
+		detail: async () => ({ body: "", checks: [], comments: [], diff: "", truncated: false }),
+		mutate: async (_r: Repo, i: Item) => {
+			writes.push(i.key);
+		},
+	};
+	const svc: Parameters<typeof command>[2] = {
+		github: () => github,
+		prepare: async () => ({ folder: "/tree", checkout: "/repo" }),
+		sessions: {
+			latest: async () => "Checked",
+			statuses: async (jobs) => Object.fromEntries(jobs.map((j) => [j.session, j.status])),
+			dashboard: async () => "desk",
+			launch: async ({ prompt, existing }) => ({
+				session: existing?.session ?? String(launches.push(prompt)),
+				project: "project",
+			}),
+		},
+	};
+	const send = (c: Command) => command(data, c, svc, ctx);
+	const approve = () => send({ op: "approve", id: data.state.proposal!.id });
+	const agent = (session: string, input: unknown) => fromAgent(data, session, JSON.stringify(input), svc, ctx);
+	return { data, github, send, agent, svc, approve, writes, launches };
+}
+
+it("revalidates reviewed heads, prevents replay and keeps publishing human-only", async () => {
+	const item = pr(1);
+	const { data, send, agent, approve, writes } = fixture([item]);
+	const publish = { op: "publish" as const, key: item.key, mutation: { kind: "merge" as const } };
+	await send(publish);
+	assert.deepEqual(writes, []);
+	await assert.rejects(agent("other", { op: "inspect" }), /not connected/);
+	await assert.rejects(
+		agent("desk", { op: "act", command: JSON.stringify({ op: "approve", id: data.state.proposal!.id }) }),
+		/maintainer/,
+	);
+	item.head = "b".repeat(40);
+	await assert.rejects(approve(), /changed/);
+	assert.equal(writes.length, 0);
+	await send(publish);
+	const id = data.state.proposal!.id;
+	await approve();
+	await assert.rejects(send({ op: "approve", id }), /resolved/);
+	assert.deepEqual(writes, ["R#1"]);
+});
+it("requires approval before work from outsiders, and checks current head again before launch", async () => {
+	const item = { ...pr(1), external: true, dependabot: false };
+	const { data, send, approve, launches, github } = fixture([item]);
+	const work = { op: "work" as const, key: item.key, action: "review" as const };
+	await send(work);
+	assert.equal(launches.length, 0);
+	github.current = async () => ({ ...item, head: "new" });
+	await assert.rejects(approve(), /changed/);
+	assert.equal(data.state.jobs.length, 0);
+	github.current = async () => item;
+	await send(work);
+	await approve();
+	assert.equal(data.state.jobs.length, 1);
+	await send(work);
+	await approve();
+	assert.equal(data.state.jobs.length, 1);
+});
+it("shares research within approved batches, uses independent sessions and enforces the cap", async () => {
+	const items = [pr(1), pr(2, 1), pr(3), pr(4), pr(5)];
+	const { data, send, approve, svc, launches, agent } = fixture(items);
+	await send({ op: "batch", keys: items.map((i) => i.key) });
+	assert.equal(launches.length, 0);
+	await approve();
+	assert.equal(launches.length, 3);
+	assert.deepEqual(
+		data.state.queue.map((e) => e.key),
+		["R#2", "R#5"],
+	);
+	await assert.rejects(agent("1", { op: "inspect" }), /dependency/);
+	await agent("1", { op: "share", analysis: "Release note A" });
+	data.state.jobs[0].status = "idle";
+	await tick(data, svc, ctx, false);
+	assert.equal(launches.length, 4);
+	assert.match(launches[3], /Release note A/);
+	assert.equal(new Set(data.state.jobs.map((j) => j.session)).size, 4);
+	items[4].head = "changed";
+	data.state.jobs[0].status = "idle";
+	await tick(data, svc, ctx, false);
+	assert.equal(launches.length, 4);
+	assert.match(data.state.alerts[0].text, /head changed/);
+});
+it("drops non-public inventory without silently losing the last complete sync on failure", async () => {
+	const { data, github } = fixture([pr(1)]);
+	github.repos = async () => {
+		throw new Error("offline");
+	};
+	await assert.rejects(refresh(data, github), /offline/);
+	assert.equal(data.state.items.length, 1);
+	github.repos = async () => [];
+	await refresh(data, github);
+	assert.equal(data.state.items.length, 0);
+});
+it("never substitutes a different login for a pinned account", async () => {
+	const { data, send } = fixture([]);
+	await assert.rejects(send({ op: "connect", login: "another" }), /pinned/);
+	data.state.suspended = true;
+	await assert.rejects(send({ op: "refresh" }), /Reconnect/);
+	await send({ op: "connect" });
+	assert.equal(data.state.suspended, false);
+});
+
+it("can use a marked public note from an early review without forwarding its entire answer", async () => {
+	const items = [pr(1), pr(2, 1)];
+	const { data, send, approve, svc, launches } = fixture(items);
+	await send({ op: "batch", keys: items.map((i) => i.key) });
+	await approve();
+	assert.equal(launches.length, 1);
+	svc.sessions.statuses = async () => ({ "1": "idle" });
+	svc.sessions.latest = async () => "Private observations\nShared dependency notes: New API\nLocal project details";
+	await tick(data, svc, ctx, false);
+	assert.equal(launches.length, 2);
+	assert.match(launches[1], /New API/);
+	assert.doesNotMatch(launches[1], /Private observations|Local project/);
+});

@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rolandkakonyi.oss-dashboard",
+	"version": "0.1.0",
+	"title": "OSS Dashboard",
+	"description": "An agent-operated Pi Roam workspace for open source maintainers to triage issues, review pull requests and coordinate work across public GitHub repositories.",
+	"requires": ["pi.harness", "pi.home", "pi.prompt", "pi.sessions", "pi.coding", "pi.transcript", "pi.environments"]
+}
