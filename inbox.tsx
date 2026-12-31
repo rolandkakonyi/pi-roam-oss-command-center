@@ -19,12 +19,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./inbox.module.css";
-import { ItemPane, Snooze, Stamp, workNames } from "./item-pane.tsx";
+import { AuthorBadge, authorLabels, ItemPane, Snooze, Stamp, workNames } from "./item-pane.tsx";
 import type { Detail, Repo } from "./model.ts";
 import { inclusion, repoName } from "./rules.ts";
 import { Settings } from "./settings.tsx";
 import type { Command, Lane, Section, State, View } from "./state.ts";
-import { classify, growth, jobFor } from "./triage.ts";
+import { authorship, classify, growth, jobFor, openCounts } from "./triage.ts";
 
 type InboxProps = {
 	state: State;
@@ -194,7 +194,7 @@ function Picker<T extends string>({
 
 function ItemList(props: AreaProps) {
 	const { state, send, detail, busy, openSession, go, repos, filter } = props;
-	const { selected, repoId, section } = state.view;
+	const { selected, repoId, section, authorship: scope = "all" } = state.view;
 	const bot = section === "dependabot";
 	const [picking, setPicking] = useState(false);
 	const byId = new Map(repos.map((repo) => [repo.id, repo]));
@@ -202,6 +202,7 @@ function ItemList(props: AreaProps) {
 		.flatMap((item) => {
 			const repo = byId.get(item.repoId);
 			if (!repo || (repoId && repo.id !== repoId)) return [];
+			if (!bot && scope !== "all" && authorship(item) !== scope) return [];
 			const { lane, reason } = classify(state, item);
 			if (bot ? !item.dependabot : item.dependabot && lane !== "attention") return [];
 			if (
@@ -231,6 +232,7 @@ function ItemList(props: AreaProps) {
 		go({ selected: key ? [key] : [] });
 	};
 	const tracked = !!repos.length;
+	const filtered = !!filter || !!repoId || scope !== "all";
 	const all = visible.length === selection.length;
 	const candidates = selection.length ? selection : visible;
 	const unavailable = new Set([
@@ -303,9 +305,9 @@ function ItemList(props: AreaProps) {
 					</div>
 				)}
 				{tracked && !visible.length && (
-					<Blank title={filter || repoId ? "No matches" : bot ? "No Dependabot updates" : "Nothing in your inbox"}>
-						{filter || repoId
-							? "Try another repository or search term."
+					<Blank title={filtered ? "No matches" : bot ? "No Dependabot updates" : "Nothing in your inbox"}>
+						{filtered
+							? "Try another author, repository or search term."
 							: bot
 								? "Open dependency updates will appear here."
 								: "Issues and pull requests from monitored projects appear here. Dependabot updates have a separate queue."}
@@ -316,6 +318,7 @@ function ItemList(props: AreaProps) {
 					if (!rows) return null;
 					const expand =
 						!!filter ||
+						scope !== "all" ||
 						bot ||
 						!["backlog", "snoozed", "other"].includes(lane) ||
 						rows.some(({ item }) => selected.includes(item.key));
@@ -354,6 +357,7 @@ function ItemList(props: AreaProps) {
 												<Icon />
 												{repoName(repo)} #{item.number} · {item.draft ? "Draft " : ""}
 												{item.kind === "pr" ? "PR" : "Issue"}
+												<AuthorBadge item={item} />
 												<Stamp at={item.updatedAt} />
 											</span>
 											<strong>{item.title}</strong>
@@ -389,6 +393,10 @@ function ItemList(props: AreaProps) {
 	);
 }
 
+function openLabel(issues: number, prs: number) {
+	return `${issues} ${issues === 1 ? "issue" : "issues"} · ${prs} ${prs === 1 ? "PR" : "PRs"}`;
+}
+
 function Repositories({ state, filter, go, repos }: AreaProps) {
 	const trending = state.view.section === "trending";
 	const items = Map.groupBy(state.items, (item) => item.repoId);
@@ -416,7 +424,7 @@ function Repositories({ state, filter, go, repos }: AreaProps) {
 			<div className={styles.tools}>
 				<p className={styles.muted}>
 					{trending
-						? "Star change over the last seven days. A dash means no baseline yet."
+						? "Stars: seven-day change (— if no baseline). Issues and PRs: currently open."
 						: `${repos.length} monitored · ${state.repos.length} public`}
 				</p>
 				{!trending && (
@@ -427,10 +435,8 @@ function Repositories({ state, filter, go, repos }: AreaProps) {
 			</div>
 			{!rows.length && <Blank title={filter ? "No matches" : "No repositories yet"} />}
 			{rows.map(({ repo, reasons, included, pending, change }) => {
-				const open = items.get(repo.id) ?? [];
-				const issues = open.filter((item) => item.kind === "issue").length;
-				const bot = open.filter((item) => item.dependabot).length;
-				const prs = open.length - issues - bot;
+				const counts = openCounts(items.get(repo.id) ?? []);
+				const { mine, external, dependabot } = counts;
 				return (
 					<article className={styles.entry} key={repo.id}>
 						<div className={styles.tools}>
@@ -470,12 +476,24 @@ function Repositories({ state, filter, go, repos }: AreaProps) {
 						)}
 						{included && (
 							<div className={styles.actions}>
-								<Button hierarchy="secondary" onClick={() => go({ section: "inbox", repoId: repo.id })}>
-									{issues} {issues === 1 ? "issue" : "issues"} · {prs} {prs === 1 ? "PR" : "PRs"}
-								</Button>
-								{bot > 0 && (
+								{trending ? (
+									(["external", "mine"] as const).map((group) => (
+										<Button
+											key={group}
+											hierarchy="secondary"
+											onClick={() => go({ section: "inbox", repoId: repo.id, authorship: group })}
+										>
+											{authorLabels[group]} · {openLabel(counts[group].issue, counts[group].pr)}
+										</Button>
+									))
+								) : (
+									<Button hierarchy="secondary" onClick={() => go({ section: "inbox", repoId: repo.id })}>
+										{openLabel(mine.issue + external.issue, mine.pr + external.pr)}
+									</Button>
+								)}
+								{dependabot > 0 && (
 									<Button hierarchy="tertiary" onClick={() => go({ section: "dependabot", repoId: repo.id })}>
-										{bot} Dependabot
+										{dependabot} Dependabot
 									</Button>
 								)}
 							</div>
@@ -517,6 +535,7 @@ function Work({ state, filter, go, openSession }: AreaProps) {
 					<div className={styles.tools}>
 						<span className={styles.meta}>
 							{label} · {activity}
+							{item && <AuthorBadge item={item} />}
 						</span>
 						<span className={styles.badge}>{status}</span>
 					</div>
@@ -573,6 +592,7 @@ function Notifications({ state, send, busy, filter, go }: AreaProps) {
 					<article key={alert.id} className={styles.entry}>
 						<div className={styles.meta}>
 							{!alert.read && <span className={styles.badge}>New</span>}
+							{item && <AuthorBadge item={item} />}
 							<Stamp at={alert.at} />
 						</div>
 						<p>{alert.text}</p>
@@ -778,6 +798,18 @@ function Dashboard(props: InboxProps) {
 										autoFocus={false}
 									/>
 								</div>
+							)}
+							{section === "inbox" && repos.length > 0 && (
+								<Picker<NonNullable<View["authorship"]>>
+									name="Filter by author"
+									choices={[
+										{ value: "all", label: "All authors" },
+										{ value: "external", label: authorLabels.external },
+										{ value: "mine", label: authorLabels.mine },
+									]}
+									id={view.authorship ?? "all"}
+									select={(authorship) => go({ authorship, selected: [] })}
+								/>
 							)}
 							{home && repos.length > 0 && (
 								<Picker

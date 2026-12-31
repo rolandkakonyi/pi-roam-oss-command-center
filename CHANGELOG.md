@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Filter the inbox by author and compare your open issues and PRs with external contributions in Trending. Dependabot updates are counted separately.
+
 ## [0.1.0]
 
 ### Added

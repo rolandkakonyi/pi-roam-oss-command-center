@@ -1,7 +1,13 @@
 import type { Item, Job, Mutation, Repo, WorkAction } from "./model.ts";
 import type { RulesState } from "./rules.ts";
 export type Section = "inbox" | "repositories" | "work" | "dependabot" | "trending" | "notifications" | "settings";
-export type View = { section: Section; filter: string; repoId: string; selected: string[] };
+export type View = {
+	section: Section;
+	filter: string;
+	repoId: string;
+	authorship?: "all" | "mine" | "external";
+	selected: string[];
+};
 export type Alert = { id: string; at: string; text: string; key?: string; read: boolean };
 export type Proposal = { id: string; title: string; summary: string; createdAt: string };
 export type QueueEntry = { key: string; head: string; group: string };

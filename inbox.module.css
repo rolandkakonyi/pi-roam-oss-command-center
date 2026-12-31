@@ -200,6 +200,9 @@
 .scope {
 	max-inline-size: min(15rem, 100%);
 }
+.title .scope:has(~ .scope) {
+	max-inline-size: min(9rem, 100%);
+}
 .scope > span:first-child {
 	white-space: nowrap;
 	overflow: hidden;
@@ -345,6 +348,9 @@
 	border-radius: var(--semantic-dimension-radius-default);
 	background: var(--wash);
 	color: var(--semantic-color-text-primary);
+}
+.badge[data-author="mine"] {
+	color: var(--semantic-color-text-information);
 }
 .entry {
 	padding-block: var(--gap);

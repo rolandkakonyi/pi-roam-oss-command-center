@@ -20,7 +20,7 @@ import {
 import { evaluate, inclusion, propose, ruleGuide } from "./rules.ts";
 import type { Sessions } from "./sessions.ts";
 import type { Command, State } from "./state.ts";
-import { canReadDraft, classify, jobAlerts, jobFor, reconcile } from "./triage.ts";
+import { authorship, canReadDraft, classify, jobAlerts, jobFor, openCounts, reconcile } from "./triage.ts";
 import { prepareWork, workPrompt } from "./work.ts";
 
 type Context = Ctx<PiRoamPrincipal>;
@@ -309,7 +309,20 @@ export async function fromAgent(data: Data, session: string, input: string, svc:
 		const selected = target(state, call.key);
 		const job = jobFor(state, selected.item);
 		const latest = job ? await svc.sessions.latest(job, ctx).catch(() => undefined) : undefined;
-		return { ...selected, detail: await detail(state, call.key, svc), job, latest };
+		return {
+			...selected,
+			item: { ...selected.item, authorship: authorship(selected.item) },
+			detail: await detail(state, call.key, svc),
+			job,
+			latest,
+		};
 	}
-	return { ...state, items: state.items.map((i) => ({ ...i, ...classify(state, i) })) };
+	const byRepo = Map.groupBy(state.items, (item) => item.repoId);
+	return {
+		...state,
+		repos: state.repos.map((repo) =>
+			tracked(state, repo) ? { ...repo, openCounts: openCounts(byRepo.get(repo.id) ?? []) } : repo,
+		),
+		items: state.items.map((item) => ({ ...item, authorship: authorship(item), ...classify(state, item) })),
+	};
 }

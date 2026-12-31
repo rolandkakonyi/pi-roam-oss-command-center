@@ -3,6 +3,7 @@ import childProcess from "node:child_process";
 import { type TestContext, test } from "node:test";
 import { authError, Github } from "../github.ts";
 import type { Repo } from "../model.ts";
+import { openCounts } from "../triage.ts";
 
 const date = "2026-03-01T10:00:00Z";
 const viewer = { login: "Avery" };
@@ -156,6 +157,27 @@ test("onboarding discovers the active user; subsequent operations are pinned and
 	assert.match(requests[1].query, /privacy:PUBLIC/);
 	assert.match(requests[1].query, /OWNER,COLLABORATOR,ORGANIZATION_MEMBER/);
 	assert.equal(requests[2].variables.after, "more");
+});
+
+test("counts open work by pinned author, independent of repository owner or involvement", async (t) => {
+	const author = { login: "aVeRy", __typename: "User" };
+	const { client } = fixture(t, {
+		repository: {
+			...remote,
+			issues: page([issue, { ...issue, number: 3, author }]),
+			pullRequests: page([
+				pull,
+				{ ...pull, number: 4, author },
+				{ ...pull, number: 5, author: { login: "dependabot", __typename: "Bot" } },
+				{ ...pull, number: 6, author: null },
+			]),
+		},
+	});
+	assert.deepEqual(openCounts(await client.items(repo)), {
+		mine: { issue: 1, pr: 1 },
+		external: { issue: 1, pr: 2 },
+		dependabot: 1,
+	});
 });
 
 test("attention includes mentions, assignments, participation and review requests; issue and PR cursors advance independently", async (t) => {

@@ -4,7 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import type { Detail, Item, Repo, WorkAction } from "./model.ts";
 import type { Command, State } from "./state.ts";
-import { canReadDraft, jobFor } from "./triage.ts";
+import { authorship, canReadDraft, jobFor } from "./triage.ts";
+
+export const authorLabels = { mine: "Mine", external: "External", dependabot: "Dependabot" };
+
+export function AuthorBadge({ item }: { item: Item }) {
+	const group = authorship(item);
+	return (
+		<span className={styles.badge} data-author={group}>
+			{authorLabels[group]}
+		</span>
+	);
+}
 
 export function Stamp({ at }: { at: string }) {
 	const date = new Date(at);
@@ -238,6 +249,7 @@ export function ItemPane({
 				</IconButton>
 				<span className={styles.meta}>
 					{repo.owner}/{repo.name} #{item.number}
+					<AuthorBadge item={item} />
 				</span>
 				<ButtonLink
 					hierarchy="tertiary"

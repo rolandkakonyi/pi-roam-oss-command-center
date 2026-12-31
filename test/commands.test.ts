@@ -20,6 +20,7 @@ test("accepted commands preserve the selected items, options and exact public re
 		{ op: "connect", login: "A-test2" },
 		{ op: "session" },
 		{ op: "navigate", view },
+		{ op: "navigate", view: { ...view, authorship: "external" } },
 		{ op: "navigate", view: { section: "settings", filter: "", repoId: "", selected: [] } },
 		{ op: "rules", change: { op: "include", repo: "owner/project" } },
 		{ op: "read", ids: [`2026-01-03T13:00:00Z:item:${key}`] },
@@ -56,6 +57,7 @@ test("rejects malformed or unknown commands and fields, including nested fields"
 		{ op: "navigate", view: { ...view, repoId: 7 } },
 		{ op: "navigate", view: { ...view, filter: false } },
 		{ op: "navigate", view: { ...view, login: "other" } },
+		{ op: "navigate", view: { ...view, authorship: "owner" } },
 		{ op: "navigate", view: { section: "inbox" } },
 	);
 });

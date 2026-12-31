@@ -23,6 +23,7 @@ const key = str({ max: 512, pattern: `^${repoId}#[1-9][0-9]*$` });
 const keys = { ...arr(key, { min: 1 }), uniqueItems: true };
 const view = obj({
 	section: oneOf(...sections),
+	authorship: opt(oneOf("all", "mine", "external")),
 	filter: str(),
 	repoId: str({ max: 512, pattern: `^(?:${repoId})?$` }),
 	selected: { ...arr(key), uniqueItems: true },
@@ -82,7 +83,7 @@ export function parseCommand(json: string): Command {
 
 export const commandGuide = `Send one JSON command at a time. Use exact item keys (repository ID#number), repository IDs and notification IDs from inspect. Do not invent IDs or repeat entries in lists.
 {"op":"refresh"} syncs GitHub.
-{"op":"navigate","view":{"section":"inbox","filter":"","repoId":"","selected":[]}} replaces the entire view. Sections: ${sections.join(", ")}. Use empty strings to clear filters and an array of item keys for selected.
+{"op":"navigate","view":{"section":"inbox","filter":"","repoId":"","selected":[]}} replaces the entire view. Sections: ${sections.join(", ")}. Use empty strings to clear filters and an array of item keys for selected. In the inbox, set view.authorship to "mine", "external" or "all" (default).
 {"op":"rules","change":{"op":"include","repo":"owner/name"}} proposes a rule change. See rule guide for other change forms.
 {"op":"snooze","keys":["R_abc#1"],"until":""} wakes items. To snooze, set until to a future ISO timestamp including seconds and time zone.
 {"op":"read","ids":["notification-id"]} marks notifications read.

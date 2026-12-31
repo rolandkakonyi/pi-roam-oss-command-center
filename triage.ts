@@ -7,6 +7,20 @@ const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const failed = (item: Item) => item.checks === "FAILURE" || item.checks === "ERROR";
 const subject = (repo: Repo, item: Item) => `${repo.owner}/${repo.name}#${item.number}`;
 
+export function authorship(item: Item) {
+	return item.dependabot ? "dependabot" : item.external ? "external" : "mine";
+}
+
+export function openCounts(items: readonly Item[]) {
+	const counts = { external: { issue: 0, pr: 0 }, mine: { issue: 0, pr: 0 }, dependabot: 0 };
+	for (const item of items) {
+		const group = authorship(item);
+		if (group === "dependabot") counts.dependabot++;
+		else counts[group][item.kind]++;
+	}
+	return counts;
+}
+
 type Triage = { lane: Lane; reason: string };
 
 // Fresh sessions are prepended. Only infer a pairing for a one-to-one issue/PR link.

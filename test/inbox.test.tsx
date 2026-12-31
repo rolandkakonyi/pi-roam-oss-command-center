@@ -54,6 +54,7 @@ const bot: Item = {
 	kind: "pr",
 	head: "abc",
 	title: "Bump example to 4.0",
+	external: false,
 	dependabot: true,
 	author: "dependabot[bot]",
 };
@@ -209,6 +210,35 @@ it("opens a completed draft for editing without replacing text or bypassing prev
 		mutation: { kind: "reply", body: "Thanks for reporting R#1. Reproduced!" },
 	});
 	await screen.findByRole("button", { name: "Approve" });
+});
+
+it("drills into Trending counts by author without mixing in Dependabot or losing the repo filter", async () => {
+	const mine = { ...bot, key: "R#3", number: 3, title: "My PR", author: "alice", dependabot: false };
+	const external = { ...mine, key: "R#4", number: 4, title: "Contributor PR", author: "bob", external: true };
+	const { screen, user, commands } = await render({
+		...dashboard(),
+		items: [issue, mine, external, { ...bot, checks: "FAILURE" }],
+	});
+	await screen.findByRole("button", { name: /PR Mine .*My PR/ });
+	await screen.findByRole("button", { name: /Issue External .*Save the draft/ });
+	await user.click(screen.getByRole("button", { name: "Trending" }));
+	await screen.findByRole("button", { name: "External · 1 issue · 1 PR" });
+	await screen.findByRole("button", { name: "1 Dependabot" });
+	await user.click(screen.getByRole("button", { name: "Mine · 0 issues · 1 PR" }));
+	await screen.findByText(mine.title);
+	assert.ok(!screen.queryByText(issue.title) && !screen.queryByText(bot.title) && !screen.queryByText(external.title));
+	await user.click(screen.getByRole("combobox", { name: "Filter by author" }));
+	await user.click(await screen.findByRole("option", { name: "External" }));
+	await screen.findByText(external.title);
+	await screen.findByText(issue.title);
+	assert.ok(!screen.queryByText(mine.title) && !screen.queryByText(bot.title));
+	assert.deepEqual(commands.at(-1), {
+		op: "navigate",
+		view: { section: "inbox", repoId: repo.id, filter: "", selected: [], authorship: "external" },
+	});
+	await user.click(screen.getByText(issue.title));
+	const pane = await screen.findByRole("region", { name: "Item details" });
+	assert.match(pane.textContent ?? "", /External/);
 });
 
 it("separates routine bot updates and excludes queued reviews from a new batch", async () => {

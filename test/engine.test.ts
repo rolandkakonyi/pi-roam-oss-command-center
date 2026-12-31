@@ -89,6 +89,29 @@ function fixture(items: Item[]) {
 	return { data, github, send, agent, svc, approve, writes, launches };
 }
 
+it("reports the same authorship and per-repository totals to the assistant as to Trending", async () => {
+	const own = { ...pr(1), dependabot: false, author: login };
+	const external = { ...pr(2), kind: "issue" as const, head: "", author: "bob", dependabot: false, external: true };
+	const { agent, data } = fixture([own, external, pr(3)]);
+	data.state.repos.push({ ...repo, id: "not-tracked", name: "other" });
+	const snapshot = (await agent("desk", { op: "inspect" })) as {
+		items: { authorship: string }[];
+		repos: { openCounts?: unknown }[];
+	};
+	assert.deepEqual(
+		snapshot.items.map((item) => item.authorship),
+		["mine", "external", "dependabot"],
+	);
+	assert.deepEqual(snapshot.repos[0].openCounts, {
+		mine: { pr: 1, issue: 0 },
+		external: { pr: 0, issue: 1 },
+		dependabot: 1,
+	});
+	assert.equal(snapshot.repos[1].openCounts, undefined);
+	const detail = (await agent("desk", { op: "inspect", key: external.key })) as { item: { authorship: string } };
+	assert.equal(detail.item.authorship, "external");
+});
+
 it("revalidates reviewed heads, prevents replay and keeps publishing human-only", async () => {
 	const item = pr(1);
 	const { data, send, agent, approve, writes } = fixture([item]);

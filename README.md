@@ -30,6 +30,8 @@ Check the proposed rules and affected repositories before approving. Changes rep
 
 The inbox distinguishes attention, agent activity, waiting, merge readiness, snoozes and backlog. In shared repositories it prioritizes assignments, review requests, mentions and participation; change attention scope per repository. Items inactive for 30 days go to the backlog. A new reply or failed check can wake a snoozed item.
 
+**Mine** means you opened the issue or PR with the pinned GitHub account, even in a shared repository. **External** means someone else opened it, even in your own repository. Dependabot is counted separately. Filter the inbox by author or select a group in **Trending** to see its open issues and PRs. These are current counts, not seven-day changes.
+
 Select an item for GitHub conversation, checks, a text diff and a link to the original. Preview limits are 30 comments, 20 reviews, 100 checks and 256 KiB of diff. Check GitHub for full threads, older mentions and inline review discussions. Approval, checks and mergeability are separate signals. A blocked PR without a reported reason is not assumed to be failing CI.
 
 The assistant can read your current selection, navigate, explain rules, propose replies and coordinate sessions. Try:
