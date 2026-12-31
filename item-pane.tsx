@@ -2,7 +2,7 @@ import { githubTags } from "@earendil-works/elanor-markdown/core";
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, ButtonLink, IconButton, Input, TextArea } from "@earendil-works/elanor-react";
 import { ArrowBackIcon, HistoryIcon, OpenInNewIcon, RefreshIcon } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import type { Detail, Item, Repo, WorkAction } from "./model.ts";
 import type { Command, State } from "./state.ts";
@@ -90,39 +90,57 @@ function DiscussionText({ text }: { text: string }) {
 	return <Markdown text={text} breaks allowedTags={githubTags} components={imageLinks} />;
 }
 
-function Conversation({ item, detail }: { item: Item; detail: (key: string) => Promise<Detail> }) {
-	const [data, setData] = useState<Detail>();
-	const [failure, setFailure] = useState("");
-	const [request, retry] = useState(() => ({ load: detail, key: item.key }));
-	useEffect(() => {
+function revision(item: Item) {
+	return `${item.updatedAt}:${item.head}`;
+}
+
+function useConversation(item: Item, state: State, detail: ItemPaneProps["detail"]) {
+	const [result, setResult] = useState<{ sync: string; requested: string; data?: Detail; failure?: string }>();
+	const { lastSync, completed } = state;
+	// The RPC and the fresh snapshot can arrive in either order. Both revisions belong to this one read.
+	const current =
+		result?.sync === lastSync &&
+		(result.requested === revision(item) || (result.data && revision(result.data.item) === revision(item)));
+
+	const load = useEffectEvent((sync: string) => {
+		const requested = revision(item);
 		let active = true;
-		setFailure("");
-		request.load(request.key).then(
-			(value) => {
-				if (active) setData(value);
+		detail(item.key).then(
+			(data) => {
+				if (active) setResult({ sync, requested, data });
 			},
 			(e) => {
-				if (active) setFailure(e instanceof Error ? e.message : String(e));
+				if (active) setResult({ sync, requested, failure: e instanceof Error ? e.message : String(e) });
 			},
 		);
 		return () => {
 			active = false;
 		};
-	}, [request]);
+	});
+	useEffect(() => {
+		// A newer snapshot can supersede an in-flight read without changing lastSync.
+		if (completed || (result && current)) return;
+		return load(lastSync);
+	}, [completed, result, current, lastSync]);
+	return {
+		data: current ? result.data : undefined,
+		failure: current ? result.failure : undefined,
+		retry: () => setResult(undefined),
+	};
+}
+
+function Conversation({ data, failure, retry }: ReturnType<typeof useConversation>) {
 	if (failure)
 		return (
 			<div role="alert" className={styles.error}>
 				Couldn’t load the conversation. {failure}{" "}
-				<Button
-					hierarchy="secondary"
-					iconStart={<RefreshIcon />}
-					onClick={() => retry({ load: detail, key: item.key })}
-				>
+				<Button hierarchy="secondary" iconStart={<RefreshIcon />} onClick={retry}>
 					Retry
 				</Button>
 			</div>
 		);
 	if (!data) return <output className={styles.muted}>Loading conversation…</output>;
+	const { item } = data;
 	return (
 		<div className={styles.stack} data-selectable="">
 			{data.truncated && (
@@ -130,7 +148,7 @@ function Conversation({ item, detail }: { item: Item; detail: (key: string) => P
 					Showing a partial preview. Open GitHub for the complete discussion and changes.
 				</p>
 			)}
-			{item.kind === "pr" && (
+			{item.kind === "pr" && data.status === "OPEN" && (
 				<>
 					<details className={styles.fold}>
 						<summary>Checks · {data.checks.length}</summary>
@@ -213,6 +231,9 @@ export function ItemPane({
 	const [checkout, setCheckout] = useState("");
 	const [fresh, setFresh] = useState(false);
 	const [reply, setReply] = useState("");
+	const [draftRevision, setDraftRevision] = useState("");
+	const conversation = useConversation(item, state, detail);
+	const completed = state.completed?.status;
 	const composer = useRef<HTMLDetailsElement>(null);
 	const [loading, setLoading] = useState(false);
 	const [draftError, setDraftError] = useState("");
@@ -230,13 +251,20 @@ export function ItemPane({
 	const until = state.snoozes[key];
 	const snoozed = Date.parse(until) > Date.now();
 	const queued = state.queue.some((entry) => entry.key === key);
-	const locked = busy || repo.archived || !!state.proposal;
+	const locked =
+		busy ||
+		repo.archived ||
+		!!state.proposal ||
+		!conversation.data ||
+		conversation.data.status !== "OPEN" ||
+		revision(conversation.data.item) !== revision(item);
 	const canWrite = ["ADMIN", "MAINTAIN", "WRITE"].includes(repo.permission);
 	async function insertDraft() {
 		setLoading(true);
 		setDraftError("");
 		try {
 			const body = await readDraft(key);
+			setDraftRevision(revision(item));
 			setReply((text) => text || body);
 			if (composer.current) {
 				composer.current.open = true;
@@ -281,7 +309,17 @@ export function ItemPane({
 			</div>
 			<div className={styles.stack}>
 				<h2 className={styles.copy}>{item.title}</h2>
-				{pr && (
+				{completed && (
+					<output className={styles.note}>
+						{completed === "MERGED"
+							? "This pull request was merged."
+							: pr
+								? "This pull request was closed."
+								: "This issue was closed."}{" "}
+						It’s no longer in the inbox.
+					</output>
+				)}
+				{pr && !completed && (
 					<div className={styles.meta}>
 						<span>
 							{item.draft ? "Draft · " : ""}Merge: {item.mergeState || "Unknown"}
@@ -322,7 +360,7 @@ export function ItemPane({
 						<span className={styles.meta}>
 							{workNames[job.action]} · {job.status}
 						</span>
-						{!repo.archived && canReadDraft(job, item) && (
+						{!completed && !repo.archived && canReadDraft(job, item) && (
 							<Button hierarchy="secondary" disabled={locked || loading || !!reply} onClick={insertDraft}>
 								{loading ? "Loading draft…" : "Use agent draft"}
 							</Button>
@@ -334,7 +372,14 @@ export function ItemPane({
 						)}
 					</div>
 				)}
-				{repo.archived ? (
+				{completed ? (
+					reply && (
+						<label htmlFor="oss-unsent">
+							Unsent reply · Copy your text before leaving this item.
+							<TextArea id="oss-unsent" aria-label="Unsent reply" value={reply} readOnly rows={4} />
+						</label>
+					)
+				) : repo.archived ? (
 					<p className={styles.note}>This repository is archived.</p>
 				) : (
 					<>
@@ -395,8 +440,17 @@ export function ItemPane({
 									aria-label="Public reply"
 									placeholder="Write a public reply…"
 									value={reply}
-									onChange={(event) => setReply(event.currentTarget.value)}
+									onChange={(event) => {
+										if (!reply) setDraftRevision(revision(item));
+										setReply(event.currentTarget.value);
+									}}
 								/>
+								{reply && draftRevision !== revision(item) && (
+									<p className={styles.note}>
+										This item changed since you started your reply. Review the latest discussion before
+										posting.
+									</p>
+								)}
 								<div className={styles.actions}>
 									<Button
 										hierarchy="secondary"
@@ -429,8 +483,8 @@ export function ItemPane({
 					</>
 				)}
 				{snoozed && <div className={styles.meta}>Snoozed until {new Date(until).toLocaleString()}</div>}
-				<Snooze keys={[key]} send={send} busy={busy} snoozed={snoozed} />
-				<Conversation key={`${item.updatedAt}:${item.head}:${state.lastSync}`} item={item} detail={detail} />
+				{!completed && <Snooze keys={[key]} send={send} busy={busy} snoozed={snoozed} />}
+				{!completed && <Conversation {...conversation} />}
 			</div>
 		</section>
 	);

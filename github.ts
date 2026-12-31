@@ -61,7 +61,7 @@ type Rollup = { state: string; contexts?: Page<Context> };
 type Thread = {
 	id: string;
 	number: number;
-	state: string;
+	state: Detail["status"];
 	title: string;
 	author: (Actor & { __typename: string }) | null;
 	url: string;
@@ -348,7 +348,9 @@ export class Github {
 		if (!detail && (repository.isArchived || repository.viewerPermission !== repo.permission))
 			throw new Error("Repository permissions changed or archived. Refresh before continuing.");
 		const thread = pull ? repository.pullRequest : repository.issue;
-		if (!thread || thread.number !== item.number || thread.state !== "OPEN") throw new Error(stale);
+		if (!thread || thread.number !== item.number) throw new Error(stale);
+		const completed = thread.state === "CLOSED" || (pull && thread.state === "MERGED");
+		if (thread.state !== "OPEN" && !(detail && completed)) throw new Error(stale);
 		return { repository, thread, current: asItem(repo, thread, this.#login) };
 	}
 	async current(repo: Repo, item: Item): Promise<Item> {
@@ -356,7 +358,6 @@ export class Github {
 	}
 	async detail(repo: Repo, item: Item): Promise<Detail> {
 		const { repository, thread, current } = await this.#read(repo, item, true);
-		if (current.head !== item.head) throw new Error(stale);
 		const pull = repository.pullRequest;
 		const reviews = pull?.reviews;
 		const comments: Comment[] = [...thread.comments.nodes, ...(reviews?.nodes ?? [])]
@@ -367,14 +368,17 @@ export class Github {
 			contexts?.nodes.map((c) =>
 				"name" in c ? `${c.name}: ${c.conclusion ?? c.status}` : `${c.context}: ${c.state}`,
 			) ?? [];
-		const patch = pull
-			? await preview(
-					await this.#request(
-						`repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${item.number}`,
-					),
-				)
-			: { diff: "", truncated: false };
+		const patch =
+			pull && thread.state === "OPEN"
+				? await preview(
+						await this.#request(
+							`repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${item.number}`,
+						),
+					)
+				: { diff: "", truncated: false };
 		return {
+			item: current,
+			status: thread.state,
 			body: thread.body,
 			comments,
 			checks,

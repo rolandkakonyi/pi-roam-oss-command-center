@@ -39,6 +39,8 @@ export type Item = {
 };
 export type DiffStats = { additions: number; deletions: number; changedFiles: number };
 export type Detail = {
+	item: Item;
+	status: "OPEN" | "MERGED" | "CLOSED";
 	body: string;
 	comments: Comment[];
 	diff: string;

@@ -32,7 +32,9 @@ The inbox distinguishes attention, agent activity, waiting, merge readiness, sno
 
 **Mine** means you opened the issue or PR with the pinned GitHub account, even in a shared repository. **External** means someone else opened it, even in your own repository. Dependabot is counted separately. Filter the inbox by author or select a group in **Trending** to see its open issues and PRs. These are current counts, not seven-day changes.
 
-Select an item to read descriptions and comments as Markdown. Images appear as links instead of loading automatically. Open the original using the repository and item number or the GitHub link. For pull requests, **Diff** shows GitHub’s totals for lines added, lines deleted and files changed, even when the patch preview is truncated. Preview limits are 30 comments, 20 reviews, 100 checks and 256 KiB of diff. Check GitHub for full threads, older mentions and inline review discussions. Approval, checks and mergeability are separate signals. A blocked PR without a reported reason is not assumed to be failing CI.
+Opening an item refreshes its GitHub details without waiting for the next inbox sync. The pane shows the latest revision, or a read-only status if the item was merged or closed. A new revision does not inherit approval to run work or publish a reply. If the discussion changes while you’re writing, review the updated conversation before posting.
+
+Descriptions and comments render as Markdown. Images appear as links instead of loading automatically. Open the original using the repository and item number or the GitHub link. For pull requests, **Diff** shows GitHub’s totals for lines added, lines deleted and files changed, even when the patch preview is truncated. Preview limits are 30 comments, 20 reviews, 100 checks and 256 KiB of diff. Check GitHub for full threads, older mentions and inline review discussions. Approval, checks and mergeability are separate signals. A blocked PR without a reported reason is not assumed to be failing CI.
 
 The assistant can read your current selection, navigate, explain rules, propose replies and coordinate sessions. Try:
 

@@ -178,12 +178,10 @@ export function jobAlerts(previous: State, next: State, now: string): State {
 export function reconcile(previous: State, next: State, now: string): State {
 	const notify = previous.lastSync && sameLogin(previous.login, next.login);
 	const priorRepos = new Map(previous.repos.map((r) => [r.id, r]));
-	const priorItems = new Map(previous.items.map((i) => [i.key, i]));
 	const additions: Alert[] = [];
 	const day = now.slice(0, 10);
 	const earliest = weekAgo(day);
 	const stars: State["stars"] = { ...next.stars };
-	const repos = new Map(next.repos.map((repo) => [repo.id, repo]));
 	for (const repo of next.repos) {
 		const old = priorRepos.get(repo.id);
 		const history = next.stars[repo.id] ?? [];
@@ -203,8 +201,31 @@ export function reconcile(previous: State, next: State, now: string): State {
 				text: `${label} no longer matches your rules. Choose whether to keep tracking it.`,
 			});
 	}
+	const state = reconcileItems(previous, { ...next, stars }, now);
+	return jobAlerts(previous, withAlerts(state, additions), now);
+}
+
+export function reconcileItems(previous: State, next: State, now: string): State {
+	const notify = previous.lastSync && sameLogin(previous.login, next.login);
+	const priorItems = new Map(previous.items.map((i) => [i.key, i]));
+	const repos = new Map(next.repos.map((repo) => [repo.id, repo]));
+	const additions: Alert[] = [];
 	const snoozes: State["snoozes"] = {};
-	const state = { ...next, stars, snoozes };
+	const state = { ...next, snoozes };
+	if (next.queue.length < previous.queue.length) {
+		const queued = new Set(next.queue.map((entry) => entry.key));
+		for (const { key } of previous.queue) {
+			const prior = priorItems.get(key);
+			const repo = prior && repos.get(prior.repoId);
+			if (!prior || !repo || !inclusion(next.rules, repo).included || queued.has(key)) continue;
+			additions.push({
+				id: `${now}:queue:${key}`,
+				at: now,
+				read: false,
+				text: `${subject(repo, prior)}: Review not started. The pull request is no longer open.`,
+			});
+		}
+	}
 	for (const item of next.items) {
 		const old = priorItems.get(item.key);
 		const reply =
@@ -251,5 +272,5 @@ export function reconcile(previous: State, next: State, now: string): State {
 				text: `${subject(repo, item)}: ${message}`,
 			});
 	}
-	return jobAlerts(previous, withAlerts(state, additions), now);
+	return withAlerts(state, additions);
 }

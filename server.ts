@@ -107,7 +107,7 @@ export default defineFacet((host, facet) => {
 				execute: ({ input, session, key }, ctx) =>
 					execute(async (data, svc) => {
 						if (session) return fromAgent(data, session, input, svc, ctx);
-						if (key) return detail(data.state, key, svc);
+						if (key) return detail(data, key, svc);
 						const cmd = parseCommand(input);
 						return command(data, cmd, svc, ctx);
 					}, ctx),

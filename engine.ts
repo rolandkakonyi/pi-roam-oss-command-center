@@ -20,7 +20,16 @@ import {
 import { evaluate, inclusion, propose, ruleGuide } from "./rules.ts";
 import type { Sessions } from "./sessions.ts";
 import { active, type Command, type State, sessionCapacity } from "./state.ts";
-import { authorship, canReadDraft, classify, jobAlerts, jobFor, openCounts, reconcile } from "./triage.ts";
+import {
+	authorship,
+	canReadDraft,
+	classify,
+	jobAlerts,
+	jobFor,
+	openCounts,
+	reconcile,
+	reconcileItems,
+} from "./triage.ts";
 import { prepareWork, workPrompt } from "./work.ts";
 
 type Context = Ctx<PiRoamPrincipal>;
@@ -57,9 +66,27 @@ function trimItems(state: State) {
 	const watched = new Set(state.repos.filter((r) => tracked(state, r)).map((r) => r.id));
 	state.items = state.items.filter((item) => watched.has(item.repoId));
 	const keys = new Set(state.items.map((i) => i.key));
-	state.view.selected = state.view.selected.filter((k) => keys.has(k));
+	if (state.completed && (!watched.has(state.completed.item.repoId) || keys.has(state.completed.item.key)))
+		delete state.completed;
+	state.view.selected = state.view.selected.filter((k) => keys.has(k) || k === state.completed?.item.key);
 	state.queue = state.queue.filter((q) => keys.has(q.key));
 	if (!state.repos.some((r) => r.id === state.view.repoId)) state.view.repoId = "";
+}
+
+// Preserve a selected discussion when a full sync sees it leave the open list before the pane reads it.
+async function completedSelection(state: State, github: Client, items: Item[]) {
+	const [key] = state.view.selected;
+	if (state.view.selected.length !== 1 || items.some((i) => i.key === key)) return;
+	const item = state.items.find((i) => i.key === key);
+	const repo = item && state.repos.find((r) => r.id === item.repoId);
+	if (!item || !repo) return;
+	try {
+		const result = await github.detail(repo, item);
+		if (result.status !== "OPEN") return { item: result.item, status: result.status };
+	} catch (e) {
+		// An unavailable item must not block the rest of the open inventory.
+		if (reason(e) === authError) throw e;
+	}
 }
 
 // A complete inventory is authoritative even when one repository's issue query fails.
@@ -78,6 +105,7 @@ export async function refresh(data: Data, github: Client) {
 		data.state = next;
 		throw e;
 	}
+	next.completed ??= await completedSelection(next, github, items);
 	next.items = items;
 	trimItems(next);
 	data.state = reconcile(state, { ...next, lastSync: now, error: "" }, now);
@@ -239,6 +267,8 @@ export async function command(data: Data, cmd: Command, svc: Services, ctx: Cont
 			return {};
 		case "navigate":
 			state.view = cmd.view;
+			if (cmd.view.selected[0] !== state.completed?.item.key || cmd.view.selected.length !== 1)
+				delete state.completed;
 			return {};
 		case "read":
 			for (const alert of state.alerts) if (cmd.ids.includes(alert.id)) alert.read = true;
@@ -270,10 +300,23 @@ export async function command(data: Data, cmd: Command, svc: Services, ctx: Cont
 	return apply(data, cmd, svc, ctx);
 }
 
-export async function detail(state: State, key: string, svc: Services) {
+export async function detail(data: Data, key: string, svc: Services) {
+	const { state } = data;
 	suspended(state);
 	const { repo, item } = target(state, key);
-	return svc.github(state.login).detail(repo, item);
+	const result = await svc.github(state.login).detail(repo, item);
+	const next = { ...state, view: { ...state.view } };
+	if (result.status === "OPEN") {
+		next.items = state.items.map((i) => (i.key === key ? result.item : i));
+	} else {
+		next.items = state.items.filter((i) => i.key !== key);
+		if (state.view.selected.length === 1 && state.view.selected[0] === key)
+			next.completed = { item: result.item, status: result.status };
+		trimItems(next);
+	}
+	// A detail read observes item activity, not a portfolio sync or a new star sample.
+	data.state = reconcileItems(state, next, iso());
+	return result;
 }
 
 export async function fromAgent(data: Data, session: string, input: string, svc: Services, ctx: Context) {
@@ -297,13 +340,15 @@ export async function fromAgent(data: Data, session: string, input: string, svc:
 	if (call.op === "act") return command(data, parseCommand(call.command), svc, ctx, true);
 	if (call.op !== "inspect") throw new Error("Unknown dashboard operation.");
 	if (call.key) {
-		const selected = target(state, call.key);
-		const job = jobFor(state, selected.item);
+		const result = await detail(data, call.key, svc);
+		const { item, ...discussion } = result;
+		const repo = state.repos.find((r) => r.id === item.repoId);
+		const job = jobFor(data.state, item);
 		const latest = job ? await svc.sessions.latest(job, ctx).catch(() => undefined) : undefined;
 		return {
-			...selected,
-			item: { ...selected.item, authorship: authorship(selected.item) },
-			detail: await detail(state, call.key, svc),
+			repo,
+			item: { ...item, authorship: authorship(item) },
+			detail: discussion,
 			job,
 			latest,
 		};

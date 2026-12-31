@@ -17,6 +17,8 @@ export type State = {
 	repos: Repo[];
 	rules: RulesState;
 	items: Item[];
+	// Keep the selected pane readable without treating a completed item as an open target.
+	completed?: { item: Item; status: "CLOSED" | "MERGED" };
 	jobs: Job[];
 	sessionLimit?: number;
 	queue: QueueEntry[];

@@ -222,7 +222,7 @@ function ItemList(props: AreaProps) {
 			return [{ item, repo, lane, reason }];
 		})
 		.sort((a, b) => b.item.updatedAt.localeCompare(a.item.updatedAt));
-	const focus = state.items.find((i) => i.key === selected[0]);
+	const focus = state.completed?.item ?? state.items.find((i) => i.key === selected[0]);
 	const current = focus && byId.get(focus.repoId);
 	const visible = list.map((row) => row.item.key);
 	const selection = visible.filter((key) => selected.includes(key));
@@ -337,7 +337,7 @@ function ItemList(props: AreaProps) {
 												setPicking(true);
 												go({
 													selected: value
-														? [...selected, item.key]
+														? [...(state.completed ? [] : selected), item.key]
 														: selected.filter((key) => key !== item.key),
 												});
 											}}

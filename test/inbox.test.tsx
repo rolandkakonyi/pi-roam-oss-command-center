@@ -5,6 +5,7 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { Inbox } from "../inbox.tsx";
+import { ItemPane } from "../item-pane.tsx";
 import type { Detail, Item, Repo } from "../model.ts";
 import { evaluate, initialRules } from "../rules.ts";
 import type { Command, State } from "../state.ts";
@@ -92,6 +93,8 @@ async function render(initial: State, phone = false, detail: Partial<Detail> = {
 				openSession={() => {}}
 				readDraft={async (key) => `Thanks for reporting ${key}.`}
 				detail={async (key) => ({
+					item: state.items.find((i) => i.key === key)!,
+					status: "OPEN",
 					body: `Details of ${key}`,
 					comments: [],
 					diff: "",
@@ -217,6 +220,112 @@ it("renders Markdown, links to the PR and shows full counts with the collapsed d
 	await user.click(fresh);
 	await user.click(screen.getByRole("button", { name: "Review" }));
 	assert.deepEqual(commands.at(-1), { op: "work", key: pr.key, action: "review", fresh: true });
+});
+
+it("waits for the displayed revision, avoids duplicate reads and preserves unsent text", async () => {
+	const page = await componentPage();
+	const { screen, user } = page;
+	const state = dashboard();
+	const first = { ...bot, dependabot: false };
+	const latest = { ...first, head: "new", title: "Fresh title" };
+	const pending = Promise.withResolvers<Detail>();
+	const superseded = Promise.withResolvers<Detail>();
+	let reads = 0;
+	const show = (item: Item, completed?: State["completed"]) =>
+		page.render(
+			<ItemPane
+				key={item.key}
+				item={item}
+				repo={repo}
+				state={{ ...state, items: completed ? [] : [item], completed }}
+				busy={false}
+				send={async () => {}}
+				openSession={() => {}}
+				select={() => {}}
+				close={() => {}}
+				readDraft={async () => ""}
+				detail={async () => {
+					reads++;
+					if (item.head === "newer") return superseded.promise;
+					return item === first
+						? pending.promise
+						: {
+								item,
+								status: "OPEN",
+								body: "Updated discussion",
+								comments: [],
+								diff: "",
+								checks: [],
+								truncated: false,
+							};
+				}}
+			/>,
+		);
+	show(first);
+	await screen.findByText("Loading conversation…");
+	const review = () => screen.getByRole("button", { name: "Review" }) as HTMLButtonElement;
+	assert.ok(review().disabled);
+	await user.click(screen.getByText("Reply or merge on GitHub"));
+	await user.type(screen.getByRole("textbox", { name: "Public reply" }), "Draft");
+	assert.ok((screen.getByRole("button", { name: "Preview reply" }) as HTMLButtonElement).disabled);
+	// StrictMode replays mount effects. The new snapshot must not trigger another read.
+	const mountReads = reads;
+	show(latest);
+	await screen.findByText(latest.title);
+	pending.resolve({
+		item: latest,
+		status: "OPEN",
+		body: "Latest",
+		comments: [],
+		diff: "",
+		checks: [],
+		truncated: false,
+	});
+	await screen.findByText("Latest");
+	assert.ok(!review().disabled);
+	assert.equal(reads, mountReads);
+	await screen.findByText(/changed since you started/);
+	assert.equal((screen.getByRole("textbox", { name: "Public reply" }) as HTMLTextAreaElement).value, "Draft");
+	const next = { ...latest, head: "newer" };
+	show(next);
+	await waitFor(() => assert.equal(reads, mountReads + 1));
+	// Another inspector publishes a different revision before our own read returns.
+	const newest = { ...next, head: "newest", title: "Newer snapshot" };
+	show(newest);
+	await screen.findByText(newest.title);
+	superseded.resolve({
+		item: next,
+		status: "OPEN",
+		body: "Outdated",
+		comments: [],
+		diff: "",
+		checks: [],
+		truncated: false,
+	});
+	await waitFor(() => assert.ok(!review().disabled));
+	assert.ok(!screen.queryByText("Outdated"));
+	show(newest, { item: newest, status: "MERGED" });
+	await screen.findByText(/pull request was merged/);
+	assert.equal(screen.queryByRole("button", { name: "Review" }), null);
+	assert.equal(screen.queryByText("Snooze"), null);
+	assert.equal(screen.queryByText("Reply or merge on GitHub"), null);
+	const unsent = screen.getByRole("textbox", { name: "Unsent reply" }) as HTMLTextAreaElement;
+	assert.ok(unsent.readOnly);
+	assert.equal(unsent.value, "Draft");
+	assert.equal(reads, mountReads + 2);
+});
+
+it("keeps a closed issue visible with its GitHub link and no actions", async () => {
+	const state = dashboard();
+	state.items = [];
+	state.view.selected = [issue.key];
+	state.completed = { item: issue, status: "CLOSED" };
+	const { screen } = await render(state);
+	await screen.findByText(/issue was closed/);
+	assert.equal(screen.getByRole("link", { name: "GitHub" }).getAttribute("href"), issue.url);
+	assert.equal(screen.queryByRole("button", { name: "Investigate" }), null);
+	assert.equal(screen.queryByText("Reply or close on GitHub"), null);
+	assert.equal(screen.queryByText("Loading conversation…"), null);
 });
 
 it("shares a typed filter with the session and requests approval before publishing", async () => {

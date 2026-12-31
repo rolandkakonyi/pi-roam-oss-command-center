@@ -247,6 +247,40 @@ test("detail includes GitHub review conversation, named checks and a bounded pla
 	assert.deepEqual(diffs, ["https://api.github.com/repos/acme/editor/pulls/2"]);
 });
 
+test("refreshes the PR revision for discussion reads without accepting it for a pending write", async (t) => {
+	const changed = {
+		repository: {
+			...current.repository,
+			pullRequest: { ...pull, headRefOid: "next", title: "New title", body: "Latest text" },
+		},
+	};
+	const { client, requests } = fixture(t, inbox, changed, new Response("new diff"), changed);
+	const [, pr] = await client.items(repo);
+	const detail = await client.detail(repo, pr);
+	assert.equal(detail.status, "OPEN");
+	assert.equal(detail.item.head, "next");
+	assert.equal(detail.item.title, "New title");
+	assert.equal(detail.body, "Latest text");
+	assert.equal(detail.diff, "new diff");
+	await assert.rejects(client.mutate(repo, pr, { kind: "merge" }), /changed/);
+	assert.ok(requests.every((r) => r.query.startsWith("query")));
+});
+
+test("reports completed items without requesting a patch or allowing work and writes", async (t) => {
+	const merged = { repository: { ...current.repository, pullRequest: { ...pull, state: "MERGED" } } };
+	const closed = { repository: { ...remote, issue: { ...issue, state: "CLOSED" } } };
+	const { client, diffs, requests } = fixture(t, inbox, merged, merged, merged, closed, closed, closed);
+	const [report, pr] = await client.items(repo);
+	for (const item of [pr, report]) {
+		const result = await client.detail(repo, item);
+		assert.equal(result.status, item.kind === "pr" ? "MERGED" : "CLOSED");
+		await assert.rejects(client.current(repo, item), /changed/);
+		await assert.rejects(client.mutate(repo, item, { kind: "reply", body: "Stale" }), /changed/);
+	}
+	assert.deepEqual(diffs, []);
+	assert.ok(requests.every((r) => r.query.startsWith("query")));
+});
+
 test("keeps discussion, checks and totals when GitHub declines a large diff", async (t) => {
 	const { client } = fixture(t, inbox, current, new Response("not a patch", { status: 406 }));
 	const [, pr] = await client.items(repo);

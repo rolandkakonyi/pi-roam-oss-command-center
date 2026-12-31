@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
-import { command, fromAgent, refresh, tick } from "../engine.ts";
-import type { Item, Repo } from "../model.ts";
+import { command, detail, fromAgent, refresh, tick } from "../engine.ts";
+import type { Detail, Item, Repo } from "../model.ts";
 import { empty } from "../operations.ts";
 import { propose } from "../rules.ts";
 import type { Command } from "../state.ts";
@@ -65,7 +65,15 @@ function fixture(items: Item[]) {
 		repos: async () => [repo],
 		items: async () => items,
 		current: async (_r: Repo, i: Item) => i,
-		detail: async () => ({ body: "", checks: [], comments: [], diff: "", truncated: false }),
+		detail: async (_r: Repo, item: Item): Promise<Detail> => ({
+			item,
+			status: "OPEN",
+			body: "",
+			checks: [],
+			comments: [],
+			diff: "",
+			truncated: false,
+		}),
 		mutate: async (_r: Repo, i: Item) => {
 			writes.push(i.key);
 		},
@@ -110,6 +118,98 @@ it("reports the same authorship and per-repository totals to the assistant as to
 	assert.equal(snapshot.repos[1].openCounts, undefined);
 	const detail = (await agent("desk", { op: "inspect", key: external.key })) as { item: { authorship: string } };
 	assert.equal(detail.item.authorship, "external");
+});
+
+it("updates just the inspected item, wakes its snooze and preserves activity across the next sync", async () => {
+	const prior = { ...pr(1), dependabot: false, author: "alice", external: true };
+	const other = pr(2);
+	const { agent, data, github } = fixture([prior, other]);
+	const updated = { ...prior, head: "new", updatedAt: new Date().toISOString(), comments: 2, lastActor: "bob" };
+	data.state.lastSync = now;
+	data.state.snoozes[prior.key] = new Date(Date.now() + 3600000).toISOString();
+	const load = github.detail;
+	github.detail = async (r) => ({ ...(await load(r, updated)), body: "New discussion" });
+	const read = (await agent("desk", { op: "inspect", key: prior.key })) as { item: Item; detail: Detail };
+	assert.equal(read.item.head, "new");
+	assert.equal(read.detail.body, "New discussion");
+	assert.equal(read.detail.status, "OPEN");
+	assert.deepEqual(data.state.items, [updated, other]);
+	assert.equal(data.state.lastSync, now);
+	assert.deepEqual(data.state.stars, {});
+	assert.deepEqual(data.state.snoozes, {});
+	assert.equal(data.state.alerts.length, 1);
+	assert.match(data.state.alerts[0].text, /bob replied/);
+	github.items = async () => [updated, other];
+	await refresh(data, github);
+	assert.equal(data.state.alerts.length, 1);
+});
+
+it("never carries pending approval or queued work onto a refreshed head", async () => {
+	const old = pr(1);
+	const { data, github, send, approve, writes, launches, svc } = fixture([old]);
+	await send({ op: "publish", key: old.key, mutation: { kind: "merge" } });
+	data.state.queue = [{ key: old.key, head: old.head, group: "g" }];
+	const load = github.detail;
+	const updated = { ...old, head: "new" };
+	github.detail = async (r) => load(r, updated);
+	await detail(data, old.key, svc);
+	await assert.rejects(approve(), /changed/);
+	assert.deepEqual(writes, []);
+	await tick(data, svc, ctx, false);
+	assert.match(data.state.alerts[0].text, /head changed/);
+	github.current = async () => ({ ...updated, head: "changed again" });
+	await send({ op: "work", key: old.key, action: "review" });
+	await assert.rejects(approve(), /changed/);
+	assert.deepEqual(launches, []);
+});
+
+it("keeps a completed selection readable but outside open items, queues and actions", async () => {
+	const old = pr(1);
+	const { data, github, svc, send } = fixture([old]);
+	data.state.view.selected = [old.key];
+	data.state.queue = [{ key: old.key, head: old.head, group: "g" }];
+	const load = github.detail;
+	github.detail = async (r) => ({ ...(await load(r, old)), status: "MERGED" });
+	const result = await detail(data, old.key, svc);
+	assert.equal(result.status, "MERGED");
+	assert.deepEqual(data.state.completed, { item: old, status: "MERGED" });
+	assert.deepEqual(data.state.items, []);
+	assert.deepEqual(data.state.queue, []);
+	assert.match(data.state.alerts[0].text, /Review not started.*no longer open/);
+	await assert.rejects(send({ op: "work", key: old.key, action: "review" }), /no longer tracked/);
+	await assert.rejects(send({ op: "publish", key: old.key, mutation: { kind: "merge" } }), /no longer tracked/);
+	await assert.rejects(send({ op: "batch", keys: [old.key] }), /no longer tracked/);
+	github.items = async () => [];
+	await refresh(data, github);
+	assert.equal(data.state.completed?.status, "MERGED");
+	assert.deepEqual(data.state.view.selected, [old.key]);
+	await send({ op: "navigate", view: { ...data.state.view, selected: [] } });
+	assert.equal(data.state.completed, undefined);
+});
+
+it("preserves a selection closed before sync, but drops it if the repo leaves scope", async () => {
+	const old = pr(1);
+	const { data, github } = fixture([old]);
+	data.state.view.selected = [old.key];
+	const load = github.detail;
+	github.items = async () => [];
+	github.detail = async (r) => ({ ...(await load(r, old)), status: "CLOSED" });
+	await refresh(data, github);
+	assert.equal(data.state.completed?.status, "CLOSED");
+	github.repos = async () => [];
+	await refresh(data, github);
+	assert.equal(data.state.completed, undefined);
+	assert.deepEqual(data.state.view.selected, []);
+});
+
+it("does not partially refresh state when a detail request fails", async () => {
+	const { data, svc, github } = fixture([pr(1)]);
+	const before = structuredClone(data);
+	github.detail = async () => {
+		throw new Error("offline");
+	};
+	await assert.rejects(detail(data, "R#1", svc), /offline/);
+	assert.deepEqual(data, before);
 });
 
 it("revalidates reviewed heads, prevents replay and keeps publishing human-only", async () => {
