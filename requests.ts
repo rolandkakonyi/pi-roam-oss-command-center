@@ -12,7 +12,7 @@ export const DashboardApproval = dashboard.request("approval", {
 	answeredBy: { atLeast: editor },
 	title: "OSS Command Center",
 	describe: ({ title }) => title,
-	waiting: "Waiting for the maintainer to review a dashboard proposal",
+	waiting: "Awaiting review",
 });
 
 export function currentProposal(

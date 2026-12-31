@@ -5,7 +5,7 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { Inbox } from "../inbox.tsx";
-import { ItemPane } from "../item-pane.tsx";
+import { ItemPane, ReplyDrafts } from "../item-pane.tsx";
 import type { Detail, Item, Repo } from "../model.ts";
 import { evaluate, initialRules } from "../rules.ts";
 import type { Command, State } from "../state.ts";
@@ -87,6 +87,7 @@ async function render(initial: State, phone = false, detail: Partial<Detail> = {
 		return (
 			<Inbox
 				state={state}
+				requestedReview="reply-id"
 				error=""
 				busy={false}
 				panel={<p>Assistant conversation</p>}
@@ -111,6 +112,7 @@ async function render(initial: State, phone = false, detail: Partial<Detail> = {
 							proposal: {
 								id: "reply-id",
 								title: "Post reply?",
+								review: { open: "Review reply", confirm: "Post public reply" },
 								summary: "Alice/sample#1\nReproduced!",
 								createdAt: now,
 							},
@@ -233,33 +235,35 @@ it("waits for the displayed revision, avoids duplicate reads and preserves unsen
 	let reads = 0;
 	const show = (item: Item, completed?: State["completed"]) =>
 		page.render(
-			<ItemPane
-				key={item.key}
-				item={item}
-				repo={repo}
-				state={{ ...state, items: completed ? [] : [item], completed }}
-				busy={false}
-				send={async () => {}}
-				openSession={() => {}}
-				select={() => {}}
-				close={() => {}}
-				readDraft={async () => ""}
-				detail={async () => {
-					reads++;
-					if (item.head === "newer") return superseded.promise;
-					return item === first
-						? pending.promise
-						: {
-								item,
-								status: "OPEN",
-								body: "Updated discussion",
-								comments: [],
-								diff: "",
-								checks: [],
-								truncated: false,
-							};
-				}}
-			/>,
+			<ReplyDrafts>
+				<ItemPane
+					key={item.key}
+					item={item}
+					repo={repo}
+					state={{ ...state, items: completed ? [] : [item], completed }}
+					busy={false}
+					send={async () => {}}
+					openSession={() => {}}
+					select={() => {}}
+					close={() => {}}
+					readDraft={async () => ""}
+					detail={async () => {
+						reads++;
+						if (item.head === "newer") return superseded.promise;
+						return item === first
+							? pending.promise
+							: {
+									item,
+									status: "OPEN",
+									body: "Updated discussion",
+									comments: [],
+									diff: "",
+									checks: [],
+									truncated: false,
+								};
+					}}
+				/>
+			</ReplyDrafts>,
 		);
 	show(first);
 	await screen.findByText("Loading conversation…");
@@ -345,7 +349,7 @@ it("shares a typed filter with the session and requests approval before publishi
 	await user.click(screen.getByText("Reply or close on GitHub"));
 	await user.type(screen.getByRole("textbox", { name: "Public reply" }), "Reproduced!");
 	await user.click(screen.getByRole("button", { name: "Preview reply" }));
-	const approve = await screen.findByRole("button", { name: "Approve" });
+	const approve = await screen.findByRole("button", { name: "Post public reply" });
 	assert.deepEqual(commands.slice(1), [
 		{ op: "navigate", view: { section: "inbox", filter: "draft", repoId: "", selected: ["R#1"] } },
 		{ op: "publish", key: "R#1", mutation: { kind: "reply", body: "Reproduced!" } },
@@ -388,7 +392,7 @@ it("opens a completed draft for editing without replacing text or bypassing prev
 		key: issue.key,
 		mutation: { kind: "reply", body: "Thanks for reporting R#1. Reproduced!" },
 	});
-	await screen.findByRole("button", { name: "Approve" });
+	await screen.findByRole("button", { name: "Post public reply" });
 });
 
 it("drills into Trending counts by author without mixing in Dependabot or losing the repo filter", async () => {
@@ -467,14 +471,71 @@ it("separates routine bot updates and excludes queued reviews from a new batch",
 	assert.deepEqual(commands.at(-1), { op: "batch", keys: ["R#2"] });
 });
 
+it("keeps phone drafts per item and puts secondary actions behind More", async () => {
+	const { user, screen, commands } = await render(
+		{ ...dashboard(), items: [issue, { ...issue, number: 4, key: "R#4", title: "Second issue" }] },
+		true,
+	);
+	const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
+	await user.click(await screen.findByText(issue.title));
+	const detail = await screen.findByRole("region", { name: "Item details" });
+	await waitFor(() => assert.match(detail.textContent ?? "", /Details of R#1/));
+	const heading = screen.getByRole("heading", { name: "Conversation" });
+	assert.ok(heading.getBoundingClientRect().bottom < window.innerHeight);
+	assert.ok(screen.getByRole("button", { name: "Reply" }).getBoundingClientRect().height >= 44);
+	assert.equal(screen.queryByText("Snooze"), null);
+	await click("More");
+	await screen.findByText("Snooze");
+	await screen.findByRole("button", { name: "Review closure" });
+	await click("Reply");
+	await user.type(await screen.findByRole("textbox", { name: "Public reply" }), "Unsent draft");
+	await click("Back to list");
+	await user.click(await screen.findByText("Second issue"));
+	await click("Reply");
+	const field = () => screen.getByRole("textbox", { name: "Public reply" }) as HTMLTextAreaElement;
+	assert.equal(field().value, "");
+	await click("Back to list");
+	await user.click(await screen.findByText(issue.title));
+	await click("Reply");
+	assert.equal(field().value, "Unsent draft");
+	assert.ok(commands.every((c) => c.op === "navigate"));
+});
+
+it("filters by author and repository, removes chips and selects rows explicitly on phones", async () => {
+	const { user, screen, commands } = await render(dashboard(), true);
+	const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
+	await screen.findByText(issue.title);
+	assert.equal(screen.queryByRole("checkbox"), null);
+	await click("Filters");
+	await user.click(await screen.findByRole("combobox", { name: "Filter by author" }));
+	await user.click(await screen.findByRole("option", { name: "External" }));
+	await user.click(await screen.findByRole("combobox", { name: "Filter by repository" }));
+	await user.click(await screen.findByRole("option", { name: "Alice/sample" }));
+	await click("Done");
+	await click("Remove author filter");
+	await click("Remove repository filter");
+	await click("Select");
+	await screen.findByRole("checkbox", { name: "Select all matching items" });
+	await user.click(screen.getByText(issue.title));
+	await screen.findByText("1 selected");
+	assert.equal(screen.queryByRole("region", { name: "Item details" }), null);
+	await click("Done");
+	assert.equal(screen.queryByRole("checkbox"), null);
+	assert.ok(commands.every((c) => c.op === "navigate"));
+});
+
 it("switches between detail and assistant on phones without losing the selected issue", async () => {
 	const { screen, user, commands } = await render(dashboard(), true);
 	await user.click(await screen.findByText(issue.title));
 	await screen.findByRole("region", { name: "Item details" });
 	await user.click(screen.getByRole("button", { name: "Assistant" }));
 	await screen.findByText("Assistant conversation");
+	await user.click(screen.getByRole("button", { name: "Assistant options" }));
+	await screen.findByRole("menuitem", { name: "Open in Coding" });
+	await user.click(screen.getByRole("menuitem", { name: "New session" }));
+	assert.deepEqual(commands.at(-1), { op: "session" });
 	assert.ok(!screen.queryByRole("region", { name: "Item details" }));
-	await user.click(screen.getByRole("button", { name: "Hide assistant" }));
+	await user.click(screen.getByRole("button", { name: "Back to dashboard" }));
 	await user.click(await screen.findByRole("button", { name: "Investigate" }));
 	assert.deepEqual(commands.at(-1), { op: "work", key: "R#1", action: "investigate" });
 	await user.click(screen.getByRole("button", { name: "Back to list" }));

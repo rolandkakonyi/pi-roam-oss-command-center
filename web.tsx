@@ -87,14 +87,17 @@ function Screen({ held }: { held: Held<typeof Dashboard, typeof fields> }) {
 	const action = useAction(plain);
 	const { overlap: read } = useAction(plain);
 	const [error, setError] = useState("");
+	const [requestedReview, setRequestedReview] = useState<string>();
 	const send = useCallback(
-		async (command: Command) => {
+		async (command: Command, onApplied?: () => void) => {
 			setError("");
 			const result = await action.overlap((ctx) => plain.send({ command: JSON.stringify(command) }, ctx));
 			if (result.kind === "failed") setError(result.error);
 			else {
 				const reply = JSON.parse(result.value);
 				if (reply.error) setError(reply.error);
+				else if (reply.applied) onApplied?.();
+				if (reply.proposal) setRequestedReview(reply.proposal.id);
 			}
 		},
 		[action.overlap, plain],
@@ -106,6 +109,7 @@ function Screen({ held }: { held: Held<typeof Dashboard, typeof fields> }) {
 	return (
 		<Inbox
 			state={state}
+			requestedReview={requestedReview}
 			send={send}
 			detail={detail}
 			readDraft={async (key) => {

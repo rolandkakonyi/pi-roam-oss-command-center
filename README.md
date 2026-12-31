@@ -32,6 +32,8 @@ The inbox distinguishes attention, agent activity, waiting, merge readiness, sno
 
 **Mine** means you opened the issue or PR with the pinned GitHub account, even in a shared repository. **External** means someone else opened it, even in your own repository. Dependabot is counted separately. Filter the inbox by author or select a group in **Trending** to see its open issues and PRs. These are current counts, not seven-day changes.
 
+On phones, use **Filters** to narrow the list by author or repository. Tap a filter chip to remove it. Choose **Select** to pick multiple items instead of opening them. Inside an item, use the bottom bar to **Investigate** an issue, **Review** a PR or **Reply**. **More** contains session options, snooze and other actions. The assistant’s **…** menu lets you start a new session or open it in Coding.
+
 Opening an item refreshes its GitHub details without waiting for the next inbox sync. The pane shows the latest revision, or a read-only status if the item was merged or closed. A new revision does not inherit approval to run work or publish a reply. If the discussion changes while you’re writing, review the updated conversation before posting.
 
 Descriptions and comments render as Markdown. Images appear as links instead of loading automatically. Open the original using the repository and item number or the GitHub link. For pull requests, **Diff** shows GitHub’s totals for lines added, lines deleted and files changed, even when the patch preview is truncated. Preview limits are 30 comments, 20 reviews, 100 checks and 256 KiB of diff. Check GitHub for full threads, older mentions and inline review discussions. Approval, checks and mergeability are separate signals. A blocked PR without a reported reason is not assumed to be failing CI.
@@ -43,6 +45,10 @@ The assistant can read your current selection, navigate, explain rules, propose 
 > Investigate the selected issue. When the session finishes, use its findings to draft a response for my approval.
 
 Choose **Draft reply** to ask a work session for a proposed comment. When it finishes, **Use agent draft** opens the reply editor for that issue or pull request. It won’t overwrite text you’ve entered. Edit the comment, choose **Preview reply**, and check the destination and wording before approving. If the discussion or PR revision has changed, request a new draft.
+
+Unsent replies stay in memory per item while you navigate within the dashboard, including when you switch to the assistant. Reloading, leaving the app or disconnecting the account discards them.
+
+Assistant proposals appear in the conversation and Pi’s **Waiting for me**. Proposals you start from the dashboard open directly without a separate Inbox request. Use **Review** to reopen a pending decision. Check the account, destination and action before confirming. Back or **Close** leaves the proposal pending; **Cancel proposal** rejects it without erasing your draft.
 
 If an approval fails and the proposal is no longer pending, OSS Command Center closes the matching Pi Inbox request. Pi labels it **You declined**. Open the request in **History** to see why it closed automatically. If the proposal is still pending, its request stays in **Waiting for me**.
 

@@ -81,7 +81,9 @@ it("runs inspect and act from the first dashboard turn, then settles the actual 
 			const requests = (await inbox.actionablePage({ limit: 10 }, ctx)).rows;
 			assert.equal(requests.length, 1);
 			assert.equal(requests[0].type, DashboardApproval.name);
-			assert.deepEqual(requests[0].input, state.proposal);
+			const { review, ...receipt } = state.proposal;
+			assert.equal(review?.confirm, "Apply changes");
+			assert.deepEqual(requests[0].input, receipt);
 			const result = await app.send({ command: JSON.stringify({ op: "approve", id: state.proposal.id }) }, ctx);
 			assert.equal(JSON.parse(result).applied, true);
 			assert.equal((JSON.parse(app.snapshot.value) as State).rules.matches.repo.included, true);

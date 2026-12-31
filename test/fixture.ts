@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import type { TestContext } from "node:test";
 
-export function mockDiscovery(t: TestContext, issues: object[] = []) {
+type Discussion = { issues: object[]; issue?: object; onReply?: (variables: { id: string; body: string }) => void };
+export function mockDiscovery(t: TestContext, discussion?: Discussion) {
 	const login = "DashboardTestFixture";
 	const original = childProcess.execFile;
 	t.mock.method(
@@ -33,13 +34,20 @@ export function mockDiscovery(t: TestContext, issues: object[] = []) {
 		isTemplate: false,
 		updatedAt: "2026-03-01T00:00:00Z",
 		repositoryTopics: { nodes: [] },
-		issues: { ...page, nodes: issues },
+		issues: { ...page, nodes: discussion?.issues ?? [] },
+		issue: discussion?.issue,
 		pullRequests: page,
 	};
 	const realFetch = fetch;
 	t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
 		if (!String(url).startsWith("https://api.github.com/")) return realFetch(url, opts);
 		assert.equal(url, "https://api.github.com/graphql");
+		const { query, variables } = JSON.parse(String(opts.body));
+		if (query.startsWith("mutation Reply") && discussion?.onReply) {
+			discussion.onReply(variables);
+			return Response.json({ data: { addComment: { commentEdge: { node: { id: "comment" } } } } });
+		}
+		assert.match(query, /^query/);
 		return Response.json({ data: { viewer: { login, repositories: { ...page, nodes: [repository] } }, repository } });
 	});
 	return login;

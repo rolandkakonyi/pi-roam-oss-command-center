@@ -1,0 +1,66 @@
+.pending,
+.actions {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.pending {
+	flex: none;
+	padding: var(--semantic-dimension-space-gap-small) var(--gutter);
+	background: var(--wash);
+	border-block-end: var(--line);
+}
+/* A current request card in the hosted transcript already opens this review.
+   Keep the dashboard entry for manual proposals and when there is no card. */
+.pending:has(~ * .open) {
+	display: none;
+}
+.pending > span {
+	flex: 1;
+	min-inline-size: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.actions {
+	justify-content: flex-end;
+	flex-wrap: wrap;
+}
+.reply {
+	padding: var(--semantic-dimension-space-gap-medium);
+	border: 1px solid var(--semantic-color-border-edge);
+	border-radius: var(--semantic-dimension-radius-default);
+	background: var(--semantic-color-background-fill-secondary);
+}
+.revision summary {
+	cursor: pointer;
+	color: var(--semantic-color-text-link);
+	align-content: center;
+}
+.summary,
+.reply,
+.revision,
+.account {
+	overflow-wrap: anywhere;
+}
+.summary,
+.reply {
+	user-select: text;
+	-webkit-user-select: text;
+	white-space: pre-wrap;
+}
+.account {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+@media (width < 48rem) {
+	.actions button,
+	.pending button,
+	.open,
+	.revision summary {
+		min-block-size: 44px;
+	}
+	.actions button {
+		flex: 1 0 auto;
+	}
+}

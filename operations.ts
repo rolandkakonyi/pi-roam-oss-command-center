@@ -74,17 +74,22 @@ export function needsApproval(state: State, command: Proposed) {
 }
 export function describe(state: State, command: Proposed, now: string) {
 	const refs: string[] = [];
+	const destinations: string[] = [];
 	const subject = (key: string) => {
 		const { item: i, repo: r } = command.op === "snooze" ? target(state, key) : eligible(state, key);
 		refs.push(JSON.stringify([i.key, i.updatedAt, i.head, i.draft, i.mergeState, i.review, i.checks, r.permission]));
-		return [`${repoName(r)}#${i.number} · ${i.title}`, i.head ? `Head: ${i.head}` : ""].filter(Boolean).join("\n");
+		const destination = `${repoName(r)}#${i.number}`;
+		destinations.push(destination);
+		return [`${destination} · ${i.title}`, i.head ? `Head: ${i.head}` : ""].filter(Boolean).join("\n");
 	};
 	let title: string, summary: string;
+	let review: NonNullable<Proposal["review"]>;
 	switch (command.op) {
 		case "sessionLimit": {
 			const { limit } = sessionCapacity(state);
 			if (limit === command.limit) throw new Error("The session limit is already set to this value.");
 			title = "Change the parallel session limit?";
+			review = { open: "Review limit", confirm: `Set limit to ${command.limit}` };
 			summary =
 				`Parallel work sessions: ${limit} → ${command.limit}. ` +
 				(command.limit > limit
@@ -94,10 +99,12 @@ export function describe(state: State, command: Proposed, now: string) {
 		}
 		case "rules":
 			title = "Apply configuration changes?";
+			review = { open: "Review rules", confirm: "Apply changes" };
 			summary = propose(state.rules, state.repos, state.login, now, command.change).summary;
 			break;
 		case "work":
 			title = `Authorize ${command.action} in a local worktree?`;
+			review = { open: "Review session", confirm: "Authorize session" };
 			summary = [
 				subject(command.key),
 				command.checkout ? `Use checkout: ${command.checkout}` : "",
@@ -113,7 +120,9 @@ export function describe(state: State, command: Proposed, now: string) {
 				if (!item.dependabot || !item.head) throw new Error("Select only open Dependabot PRs.");
 				return subject(key);
 			});
-			title = `Authorize ${entries.length} dependency reviews?`;
+			const count = `${entries.length} ${entries.length === 1 ? "review" : "reviews"}`;
+			title = `Authorize ${entries.length} dependency ${entries.length === 1 ? "review" : "reviews"}?`;
+			review = { open: "Review batch", confirm: `Start ${count}` };
 			summary = [
 				`Each PR runs in its own worktree. Installing dependencies may execute third-party code. Shared research. Current parallel session limit: ${sessionCapacity(state).limit}. No merge is authorized.`,
 				...entries,
@@ -122,16 +131,26 @@ export function describe(state: State, command: Proposed, now: string) {
 		}
 		case "snooze":
 			title = command.until ? `Snooze until ${command.until}?` : "Wake selected items?";
+			review = { open: "Review items", confirm: command.until ? "Snooze items" : "Wake items" };
 			summary = command.keys.map(subject).join("\n");
 			break;
 		case "publish": {
 			const m = command.mutation;
-			title =
-				m.kind === "reply"
-					? "Post this public reply?"
-					: m.kind === "merge"
-						? "Merge this pull request?"
-						: "Close this issue?";
+			if (m.kind === "reply") {
+				title = "Post this public reply?";
+				const { item } = eligible(state, command.key);
+				review = {
+					open: "Review reply",
+					confirm: "Post public reply",
+					reply: { key: command.key, body: m.body, title: item.title, head: item.head },
+				};
+			} else if (m.kind === "merge") {
+				title = "Merge this pull request?";
+				review = { open: "Review merge", confirm: "Merge PR" };
+			} else {
+				title = "Close this issue?";
+				review = { open: "Review closure", confirm: "Close issue" };
+			}
 			summary =
 				subject(command.key) +
 				(m.kind === "reply"
@@ -142,12 +161,15 @@ export function describe(state: State, command: Proposed, now: string) {
 			break;
 		}
 	}
-	return { title, summary, binding: JSON.stringify([state.login, title, summary, refs]) };
+	if (destinations.length)
+		review.target =
+			destinations.length === 1 ? destinations[0] : `${destinations[0]} and ${destinations.length - 1} more`;
+	return { title, summary, review, binding: JSON.stringify([state.login, title, summary, refs]) };
 }
 export function offer(data: Data, command: Proposed, now: string): Proposal {
 	if (data.state.proposal) throw new Error("Resolve the current proposal first.");
-	const { title, summary, binding } = describe(data.state, command, now);
-	const proposal = { id: randomUUID(), title, summary, createdAt: now };
+	const { title, summary, review, binding } = describe(data.state, command, now);
+	const proposal = { id: randomUUID(), title, summary, createdAt: now, review };
 	data.pending = { command, binding };
 	data.state.proposal = proposal;
 	return proposal;

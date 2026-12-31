@@ -4,6 +4,8 @@
 
 ### Added
 
+- Filter and select inbox items on phones, read discussions above the action bar and keep unsent replies while navigating.
+- Review proposals in one sheet with action-specific confirmations and see the destination in Pi’s Inbox.
 - Refresh individual issue and PR details on open and show a read-only status for closed or merged items.
 - Read Markdown discussions in the inbox, open items from their repository links and see full PR line and file counts beside Diff.
 - Set a shared parallel work session limit in Settings and see active and queued work against it in Work.

@@ -1,6 +1,7 @@
-import { Button, Checkbox, Dropdown, EmptyState, IconButton, Input, Notice } from "@earendil-works/elanor-react";
+import { Button, Checkbox, Dropdown, EmptyState, IconButton, Input, Menu, Notice } from "@earendil-works/elanor-react";
 import {
 	ArchiveIcon,
+	ArrowBackIcon,
 	CallSplitIcon,
 	ChatBubbleIcon,
 	CheckIcon,
@@ -9,17 +10,30 @@ import {
 	ForumIcon,
 	InboxIcon,
 	MonitoringIcon,
+	MoreHorizIcon,
 	OpenInFullIcon,
 	RefreshIcon,
 	SearchField,
 	SettingsIcon,
+	SheetFrame,
 	SmartToyIcon,
 	TaskAltIcon,
 	useNarrowViewport,
+	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PendingReview } from "./approval.tsx";
 import styles from "./inbox.module.css";
-import { AuthorBadge, authorLabels, ItemPane, Snooze, Stamp, workNames } from "./item-pane.tsx";
+import {
+	AuthorBadge,
+	authorLabels,
+	ItemPane,
+	ReplyDrafts,
+	Snooze,
+	Stamp,
+	useReplyDrafts,
+	workNames,
+} from "./item-pane.tsx";
 import type { Detail, Repo } from "./model.ts";
 import { inclusion, repoName } from "./rules.ts";
 import { Settings } from "./settings.tsx";
@@ -27,8 +41,9 @@ import { active, type Command, type Lane, type Section, type State, sessionCapac
 import { authorship, classify, growth, jobFor, openCounts } from "./triage.ts";
 
 type InboxProps = {
+	requestedReview?: string;
 	state: State;
-	send: (cmd: Command) => Promise<void>;
+	send: (cmd: Command, onApplied?: () => void) => Promise<void>;
 	detail: (key: string) => Promise<Detail>;
 	readDraft: (key: string) => Promise<string>;
 	panel: ReactNode;
@@ -127,27 +142,37 @@ function Connect({ state, busy, error, send }: InboxProps) {
 	);
 }
 
-function Proposal({ state: { proposal }, busy, send }: InboxProps) {
-	if (!proposal) return null;
-	const { title, summary, id, createdAt } = proposal;
+function AssistantHeader({ state, busy, send, openSession, back }: InboxProps & { back: () => void }) {
 	return (
-		<section aria-label="Approval required" className={styles.proposal}>
-			<div className={styles.meta}>
-				Approval required · <Stamp at={createdAt} />
-			</div>
-			<h2>{title}</h2>
-			<div className={styles.summary} data-selectable="">
-				{summary}
-			</div>
-			<div className={styles.actions}>
-				<Button hierarchy="primary" disabled={busy} onClick={() => send({ op: "approve", id })}>
-					Approve
-				</Button>
-				<Button hierarchy="secondary" disabled={busy} onClick={() => send({ op: "cancel", id })}>
-					Cancel
-				</Button>
-			</div>
-		</section>
+		<div className={styles.phoneHead}>
+			<Button aria-label="Back to dashboard" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back}>
+				Dashboard
+			</Button>
+			<strong>Assistant</strong>
+			<Menu.Root>
+				<Menu.Trigger render={<IconButton hierarchy="tertiary" aria-label="Assistant options" />}>
+					<MoreHorizIcon />
+				</Menu.Trigger>
+				<Menu.Portal>
+					<Menu.Positioner align="end">
+						<Menu.Popup>
+							<Menu.Item
+								className={styles.menuItem}
+								disabled={busy || !!state.proposal}
+								onClick={() => send({ op: "session" })}
+							>
+								{state.dashboardSession ? "New session" : "Start session"}
+							</Menu.Item>
+							{state.dashboardSession && (
+								<Menu.Item className={styles.menuItem} onClick={() => openSession(state.dashboardSession)}>
+									Open in Coding
+								</Menu.Item>
+							)}
+						</Menu.Popup>
+					</Menu.Positioner>
+				</Menu.Portal>
+			</Menu.Root>
+		</div>
 	);
 }
 
@@ -179,7 +204,7 @@ function Picker<T extends string>({
 					<Dropdown.Popup>
 						<Dropdown.List>
 							{choices.map(({ value, label }) => (
-								<Dropdown.Item key={value} value={value}>
+								<Dropdown.Item key={value} value={value} className={styles.option}>
 									<Dropdown.ItemIndicator />
 									<Dropdown.ItemText>{label}</Dropdown.ItemText>
 								</Dropdown.Item>
@@ -192,11 +217,80 @@ function Picker<T extends string>({
 	);
 }
 
+function Filters({ view, go, repos, narrow }: { view: View; go: Go; repos: Repo[]; narrow: boolean }) {
+	const sheet = useSheet();
+	const { authorship = "all", repoId, section } = view;
+	const repo = repos.find((r) => r.id === repoId);
+	const pickers = (
+		<>
+			{section === "inbox" && (
+				<Picker<NonNullable<View["authorship"]>>
+					name="Filter by author"
+					choices={[
+						{ value: "all", label: "All authors" },
+						{ value: "external", label: authorLabels.external },
+						{ value: "mine", label: authorLabels.mine },
+					]}
+					id={authorship}
+					select={(authorship) => go({ authorship, selected: [] })}
+				/>
+			)}
+			<Picker
+				name="Filter by repository"
+				choices={[
+					{ value: "", label: "All repositories" },
+					...repos.map((repo) => ({ value: repo.id, label: repoName(repo) })),
+				]}
+				id={repoId}
+				select={(repoId) => go({ repoId, selected: [] })}
+			/>
+		</>
+	);
+	if (!narrow) return pickers;
+	return (
+		<>
+			<Button hierarchy="secondary" onClick={() => sheet.open("filters")}>
+				Filters
+			</Button>
+			{section === "inbox" && authorship !== "all" && (
+				<Button
+					className={styles.chip}
+					iconEnd={<CloseIcon />}
+					aria-label="Remove author filter"
+					onClick={() => go({ authorship: "all", selected: [] })}
+				>
+					{authorLabels[authorship]}
+				</Button>
+			)}
+			{repoId && (
+				<Button
+					className={styles.chip}
+					iconEnd={<CloseIcon />}
+					aria-label="Remove repository filter"
+					onClick={() => go({ repoId: "", selected: [] })}
+				>
+					<span>{repo ? repoName(repo) : repoId}</span>
+				</Button>
+			)}
+			{sheet.isOpen("filters") && (
+				<SheetFrame title="Filters" onClose={sheet.close}>
+					<div className={styles.filters}>
+						{pickers}
+						<Button onClick={sheet.close}>Done</Button>
+					</div>
+				</SheetFrame>
+			)}
+		</>
+	);
+}
+
 function ItemList(props: AreaProps) {
 	const { state, send, detail, busy, openSession, go, repos, filter } = props;
 	const { selected, repoId, section, authorship: scope = "all" } = state.view;
 	const bot = section === "dependabot";
+	const narrow = useNarrowViewport();
 	const [picking, setPicking] = useState(false);
+	const selecting = !narrow || picking;
 	const byId = new Map(repos.map((repo) => [repo.id, repo]));
 	const list = state.items
 		.flatMap((item) => {
@@ -231,6 +325,10 @@ function ItemList(props: AreaProps) {
 		setPicking(false);
 		go({ selected: key ? [key] : [] });
 	};
+	const toggle = (key: string, value: boolean) => {
+		setPicking(true);
+		go({ selected: value ? [...(state.completed ? [] : selected), key] : selected.filter((k) => k !== key) });
+	};
 	const tracked = !!repos.length;
 	const filtered = !!filter || !!repoId || scope !== "all";
 	const all = visible.length === selection.length;
@@ -242,24 +340,32 @@ function ItemList(props: AreaProps) {
 			<div className={styles.list}>
 				{visible.length > 0 && (
 					<div className={styles.bulk}>
-						<Checkbox.Root
-							aria-label="Select all matching items"
-							checked={all}
-							indeterminate={!all && selection.length > 0}
-							onCheckedChange={(value) => {
-								setPicking(true);
-								go({ selected: value ? visible : [] });
-							}}
-						>
-							<Checkbox.Indicator />
-						</Checkbox.Root>
+						{selecting && (
+							<Checkbox.Root
+								aria-label="Select all matching items"
+								checked={all}
+								indeterminate={!all && selection.length > 0}
+								onCheckedChange={(value) => {
+									setPicking(true);
+									go({ selected: value ? visible : [] });
+								}}
+							>
+								<Checkbox.Indicator />
+							</Checkbox.Root>
+						)}
 						<span className={styles.muted}>
 							{selection.length ? `${selection.length} selected` : `${visible.length} open`}
 						</span>
-						{selection.length > 0 && (
-							<Button hierarchy="tertiary" onClick={() => select("")}>
-								Clear
+						{narrow ? (
+							<Button hierarchy="tertiary" onClick={() => (picking ? select("") : setPicking(true))}>
+								{picking ? "Done" : "Select"}
 							</Button>
+						) : (
+							selection.length > 0 && (
+								<Button hierarchy="tertiary" onClick={() => select("")}>
+									Clear
+								</Button>
+							)
 						)}
 						{bot && (
 							<Button
@@ -330,32 +436,27 @@ function ItemList(props: AreaProps) {
 								const job = jobFor(state, item);
 								return (
 									<div className={styles.row} key={item.key} data-picked={checked}>
-										<Checkbox.Root
-											checked={checked}
-											aria-label={`Select ${repoName(repo)} #${item.number}`}
-											onCheckedChange={(value) => {
-												setPicking(true);
-												go({
-													selected: value
-														? [...(state.completed ? [] : selected), item.key]
-														: selected.filter((key) => key !== item.key),
-												});
-											}}
-										>
-											<Checkbox.Indicator />
-										</Checkbox.Root>
+										{selecting && (
+											<Checkbox.Root
+												checked={checked}
+												aria-label={`Select ${repoName(repo)} #${item.number}`}
+												onCheckedChange={(value) => toggle(item.key, value)}
+											>
+												<Checkbox.Indicator />
+											</Checkbox.Root>
+										)}
 										<button
 											className={styles.story}
 											type="button"
 											aria-current={selected[0] === item.key ? "true" : undefined}
-											onClick={() => select(item.key)}
+											onClick={() => (narrow && picking ? toggle(item.key, !checked) : select(item.key))}
 										>
 											<span className={styles.meta}>
 												<Icon />
 												{repoName(repo)} #{item.number} · {item.draft ? "Draft " : ""}
 												{item.kind === "pr" ? "PR" : "Issue"}
 												<AuthorBadge item={item} />
-												<Stamp at={item.updatedAt} />
+												{!narrow && <Stamp at={item.updatedAt} />}
 											</span>
 											<strong>{item.title}</strong>
 											<span className={styles.meta}>
@@ -371,7 +472,7 @@ function ItemList(props: AreaProps) {
 					);
 				})}
 			</div>
-			{focus && current && (
+			{focus && current && !(narrow && picking) && (
 				<ItemPane
 					key={focus.key}
 					repo={current}
@@ -688,7 +789,9 @@ function Suggestion({ state, show }: { state: State; show: Go }) {
 
 function Dashboard(props: InboxProps) {
 	const { state, send, panel, openSession, busy, error } = props;
-	const { view } = state;
+	const { view, proposal } = state;
+	const drafts = useReplyDrafts();
+	const reply = proposal?.review?.reply;
 	const { section } = view;
 	const narrow = useNarrowViewport();
 	const [chat, setChat] = useState(!narrow);
@@ -719,42 +822,62 @@ function Dashboard(props: InboxProps) {
 	}
 	return (
 		<div className={styles.root}>
-			<div className={styles.head}>
-				<span className={styles.identity}>@{state.login}</span>
-				<output className={styles.sync}>
-					{busy ? (
-						"Updating…"
-					) : state.lastSync ? (
-						<>
-							Synced <Stamp at={state.lastSync} />
-						</>
-					) : (
-						"Not synced"
-					)}
-				</output>
-				<IconButton
-					aria-label="Refresh GitHub"
-					title="Refresh GitHub"
-					disabled={busy}
-					onClick={() => send({ op: "refresh" })}
-				>
-					<RefreshIcon />
-				</IconButton>
-				<Button
-					hierarchy={chat ? "secondary" : "tertiary"}
-					aria-expanded={chat}
-					iconStart={<SmartToyIcon />}
-					onClick={() => setChat(!chat)}
-				>
-					{chat && narrow ? "Dashboard" : "Assistant"}
-				</Button>
-			</div>
+			{narrow && chat ? (
+				<AssistantHeader {...props} back={() => setChat(false)} />
+			) : (
+				<div className={styles.head}>
+					<span className={styles.identity}>@{state.login}</span>
+					<output className={styles.sync}>
+						{busy ? (
+							"Updating…"
+						) : state.lastSync ? (
+							<>
+								Synced <Stamp at={state.lastSync} />
+							</>
+						) : (
+							"Not synced"
+						)}
+					</output>
+					<IconButton
+						aria-label="Refresh GitHub"
+						title="Refresh GitHub"
+						disabled={busy}
+						onClick={() => send({ op: "refresh" })}
+					>
+						<RefreshIcon />
+					</IconButton>
+					<Button
+						hierarchy={chat ? "secondary" : "tertiary"}
+						aria-expanded={chat}
+						iconStart={<SmartToyIcon />}
+						onClick={() => setChat(!chat)}
+					>
+						Assistant
+					</Button>
+				</div>
+			)}
 			{(error || state.error) && (
 				<div role="alert" className={styles.error}>
 					{error || state.error}
 				</div>
 			)}
-			<Proposal {...props} />
+			{proposal && (
+				<PendingReview
+					key={proposal.id}
+					proposal={proposal}
+					login={state.login}
+					hidden={chat && narrow}
+					autoOpen={props.requestedReview === proposal.id}
+					busy={busy}
+					error={error}
+					decide={(op) =>
+						send({ op, id: proposal.id }, () => {
+							if (op === "approve" && reply)
+								drafts.update(reply.key, (draft) => (draft?.text === reply.body ? undefined : draft));
+						})
+					}
+				/>
+			)}
 			<div className={styles.body}>
 				<main className={styles.main} hidden={narrow && chat}>
 					{!narrow && (
@@ -798,53 +921,37 @@ function Dashboard(props: InboxProps) {
 									/>
 								</div>
 							)}
-							{section === "inbox" && repos.length > 0 && (
-								<Picker<NonNullable<View["authorship"]>>
-									name="Filter by author"
-									choices={[
-										{ value: "all", label: "All authors" },
-										{ value: "external", label: authorLabels.external },
-										{ value: "mine", label: authorLabels.mine },
-									]}
-									id={view.authorship ?? "all"}
-									select={(authorship) => go({ authorship, selected: [] })}
-								/>
-							)}
-							{home && repos.length > 0 && (
-								<Picker
-									name="Filter by repository"
-									choices={[
-										{ value: "", label: "All repositories" },
-										...repos.map((repo) => ({ value: repo.id, label: repoName(repo) })),
-									]}
-									id={view.repoId}
-									select={(repoId) => go({ repoId, selected: [] })}
-								/>
-							)}
+							{home && repos.length > 0 && <Filters view={view} go={go} repos={repos} narrow={narrow} />}
 						</div>
 						<Area key={section} {...props} go={go} repos={repos} filter={filter} />
 					</div>
 				</main>
 				{chat && (
 					<aside aria-label="Command Center assistant" className={styles.chat}>
-						<div className={styles.chatHead}>
-							<strong>Command Center assistant</strong>
-							<Button hierarchy="tertiary" disabled={busy} onClick={() => send({ op: "session" })}>
-								{state.dashboardSession ? "New session" : "Start session"}
-							</Button>
-							{state.dashboardSession && (
-								<IconButton
-									aria-label="Open assistant in Coding"
-									title="Open in Coding"
-									onClick={() => openSession(state.dashboardSession)}
+						{!narrow && (
+							<div className={styles.chatHead}>
+								<strong>Command Center assistant</strong>
+								<Button
+									hierarchy="tertiary"
+									disabled={busy || !!state.proposal}
+									onClick={() => send({ op: "session" })}
 								>
-									<OpenInFullIcon />
+									{state.dashboardSession ? "New session" : "Start session"}
+								</Button>
+								{state.dashboardSession && (
+									<IconButton
+										aria-label="Open assistant in Coding"
+										title="Open in Coding"
+										onClick={() => openSession(state.dashboardSession)}
+									>
+										<OpenInFullIcon />
+									</IconButton>
+								)}
+								<IconButton aria-label="Hide assistant" onClick={() => setChat(false)}>
+									<CloseIcon />
 								</IconButton>
-							)}
-							<IconButton aria-label="Hide assistant" onClick={() => setChat(false)}>
-								<CloseIcon />
-							</IconButton>
-						</div>
+							</div>
+						)}
 						{!state.proposal && (
 							<Suggestion
 								state={state}
@@ -867,5 +974,11 @@ function Dashboard(props: InboxProps) {
 }
 
 export function Inbox(props: InboxProps) {
-	return props.state.login && !props.state.suspended ? <Dashboard {...props} /> : <Connect {...props} />;
+	return props.state.login && !props.state.suspended ? (
+		<ReplyDrafts key={props.state.login}>
+			<Dashboard {...props} />
+		</ReplyDrafts>
+	) : (
+		<Connect {...props} />
+	);
 }

@@ -9,7 +9,19 @@ export type View = {
 	selected: string[];
 };
 export type Alert = { id: string; at: string; text: string; key?: string; read: boolean };
-export type Proposal = { id: string; title: string; summary: string; createdAt: string };
+export type Proposal = {
+	id: string;
+	title: string;
+	summary: string;
+	createdAt: string;
+	// Display hints for the dashboard; native requests retain their original receipt format.
+	review?: {
+		open: string;
+		confirm: string;
+		target?: string;
+		reply?: { key: string; body: string; title: string; head: string };
+	};
+};
 export type QueueEntry = { key: string; head: string; group: string };
 export type State = {
 	login: string;

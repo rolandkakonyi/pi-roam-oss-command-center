@@ -1,9 +1,16 @@
 import { githubTags } from "@earendil-works/elanor-markdown/core";
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, ButtonLink, IconButton, Input, TextArea } from "@earendil-works/elanor-react";
-import { ArrowBackIcon, HistoryIcon, OpenInNewIcon, RefreshIcon } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+	ArrowBackIcon,
+	HistoryIcon,
+	OpenInNewIcon,
+	RefreshIcon,
+	useNarrowViewport,
+} from "@earendil-works/pi-roam/v1/web";
+import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import styles from "./inbox.module.css";
+import mobile from "./item-pane.module.css";
 import type { Detail, Item, Repo, WorkAction } from "./model.ts";
 import type { Command, State } from "./state.ts";
 import { authorship, canReadDraft, jobFor, workPlan } from "./triage.ts";
@@ -94,6 +101,33 @@ function revision(item: Item) {
 	return `${item.updatedAt}:${item.head}`;
 }
 
+type Reply = { text: string; revision: string };
+type Update = (draft: Reply | undefined) => Reply | undefined;
+const Drafts = createContext<{
+	byItem: ReadonlyMap<string, Reply>;
+	update: (key: string, change: Update) => void;
+} | null>(null);
+
+export function ReplyDrafts({ children }: { children: ReactNode }) {
+	const [byItem, setDrafts] = useState(() => new Map<string, Reply>());
+	function update(key: string, change: Update) {
+		setDrafts((previous) => {
+			const draft = change(previous.get(key));
+			const next = new Map(previous);
+			if (draft) next.set(key, draft);
+			else next.delete(key);
+			return next;
+		});
+	}
+	return <Drafts value={{ byItem, update }}>{children}</Drafts>;
+}
+
+export function useReplyDrafts() {
+	const drafts = useContext(Drafts);
+	if (!drafts) throw new Error("Missing reply drafts provider");
+	return drafts;
+}
+
 function useConversation(item: Item, state: State, detail: ItemPaneProps["detail"]) {
 	const [result, setResult] = useState<{ sync: string; requested: string; data?: Detail; failure?: string }>();
 	const { lastSync, completed } = state;
@@ -149,7 +183,7 @@ function Conversation({ data, failure, retry }: ReturnType<typeof useConversatio
 				</p>
 			)}
 			{item.kind === "pr" && data.status === "OPEN" && (
-				<>
+				<div className={mobile.changes}>
 					<details className={styles.fold}>
 						<summary>Checks · {data.checks.length}</summary>
 						{data.checks.length ? (
@@ -179,7 +213,7 @@ function Conversation({ data, failure, retry }: ReturnType<typeof useConversatio
 							<p>No patch available here. Open GitHub to inspect the changes.</p>
 						)}
 					</details>
-				</>
+				</div>
 			)}
 			<h3>Conversation</h3>
 			<div className={styles.copy}>
@@ -230,8 +264,11 @@ export function ItemPane({
 }: ItemPaneProps) {
 	const [checkout, setCheckout] = useState("");
 	const [fresh, setFresh] = useState(false);
-	const [reply, setReply] = useState("");
-	const [draftRevision, setDraftRevision] = useState("");
+	const narrow = useNarrowViewport();
+	const [panel, setPanel] = useState<"reply" | "more" | null>(null);
+	const drafts = useReplyDrafts();
+	const draft = drafts.byItem.get(item.key);
+	const reply = draft?.text ?? "";
 	const conversation = useConversation(item, state, detail);
 	const completed = state.completed?.status;
 	const composer = useRef<HTMLDetailsElement>(null);
@@ -247,7 +284,8 @@ export function ItemPane({
 	const { blocked } = workPlan(state, item, fresh);
 	const requiresApproval =
 		item.external || item.dependabot || repo.owner.toLowerCase() !== state.login.toLowerCase() || !!checkout.trim();
-	const actions: WorkAction[] = pr ? ["review", "fix", "draft"] : ["investigate", "plan", "implement", "draft"];
+	const primary = pr ? "review" : "investigate";
+	const secondary: WorkAction[] = pr ? ["fix", "draft"] : ["plan", "implement", "draft"];
 	const until = state.snoozes[key];
 	const snoozed = Date.parse(until) > Date.now();
 	const queued = state.queue.some((entry) => entry.key === key);
@@ -264,8 +302,8 @@ export function ItemPane({
 		setDraftError("");
 		try {
 			const body = await readDraft(key);
-			setDraftRevision(revision(item));
-			setReply((text) => text || body);
+			drafts.update(key, (current) => current ?? { text: body, revision: revision(item) });
+			if (narrow) setPanel("reply");
 			if (composer.current) {
 				composer.current.open = true;
 				composer.current.querySelector("textarea")?.focus();
@@ -285,8 +323,127 @@ export function ItemPane({
 			...(checkout.trim() ? { checkout: checkout.trim() } : {}),
 		});
 	}
+
+	const docked = narrow && !completed && !repo.archived;
+	const session = job && (
+		<div className={styles.actions}>
+			<Button hierarchy="secondary" onClick={() => openSession(job.session)}>
+				Open work session
+			</Button>
+			<span className={styles.meta}>
+				{workNames[job.action]} · {job.status}
+			</span>
+			{!completed && !repo.archived && canReadDraft(job, item) && (
+				<Button hierarchy="secondary" disabled={locked || loading || !!reply} onClick={insertDraft}>
+					{loading ? "Loading draft…" : "Use agent draft"}
+				</Button>
+			)}
+			{draftError && (
+				<span role="alert" className={styles.error}>
+					{draftError}
+				</span>
+			)}
+		</div>
+	);
+	const notice = queued
+		? "Queued for batch review."
+		: (blocked ??
+			(requiresApproval && "Preview only. You’ll be asked to approve before a local work session can run code."));
+	function workButton(action: WorkAction) {
+		return (
+			<Button
+				hierarchy={action === primary ? "primary" : "secondary"}
+				key={action}
+				disabled={locked || !!blocked || job?.status === "working"}
+				onClick={() => work(action)}
+			>
+				{workNames[action]}
+			</Button>
+		);
+	}
+	const options = !queued && (
+		<>
+			<div className={styles.actions}>
+				{!docked && workButton(primary)}
+				{secondary.map(workButton)}
+			</div>
+			<details className={styles.fold}>
+				<summary>Session options</summary>
+				{job && (
+					<label className={styles.fresh}>
+						<input type="checkbox" checked={fresh} onChange={(event) => setFresh(event.currentTarget.checked)} />
+						Start a new work session instead of resuming
+					</label>
+				)}
+				<label htmlFor="oss-checkout">
+					Local checkout (optional)
+					<Input
+						id="oss-checkout"
+						value={checkout}
+						onValueChange={setCheckout}
+						placeholder="Absolute path to a repository"
+					/>
+				</label>
+			</details>
+		</>
+	);
+	const resolve = pr ? (
+		<Button
+			hierarchy="secondary"
+			disabled={locked || !canWrite || item.draft}
+			onClick={() => send({ op: "publish", key, mutation: { kind: "merge" } })}
+		>
+			Review merge
+		</Button>
+	) : (
+		<Button
+			hierarchy="secondary"
+			semantic="negative"
+			disabled={locked}
+			onClick={() => send({ op: "publish", key, mutation: { kind: "close" } })}
+		>
+			Review closure
+		</Button>
+	);
+	const editor = (
+		<div className={styles.stack}>
+			<TextArea
+				rows={narrow ? 3 : 4}
+				autoFocus={narrow}
+				aria-label="Public reply"
+				placeholder="Write a public reply…"
+				value={reply}
+				onValueChange={(text) =>
+					drafts.update(key, (current) =>
+						text ? { text, revision: current?.revision ?? revision(item) } : undefined,
+					)
+				}
+			/>
+			{draft && draft.revision !== revision(item) && (
+				<p className={styles.note}>
+					This item changed since you started your reply. Review the latest discussion before posting.
+				</p>
+			)}
+			<div className={styles.actions}>
+				<Button
+					hierarchy="secondary"
+					disabled={locked || !reply.trim()}
+					onClick={() => send({ op: "publish", key, mutation: { kind: "reply", body: reply } })}
+				>
+					Preview reply
+				</Button>
+				{!docked && resolve}
+			</div>
+		</div>
+	);
+	const snooze = !completed && (
+		<>
+			{snoozed && <div className={styles.meta}>Snoozed until {new Date(until).toLocaleString()}</div>}
+			<Snooze keys={[key]} send={send} busy={busy} snoozed={snoozed} />
+		</>
+	);
 	return (
-		<section className={styles.detail} aria-label="Item details">
+		<section className={narrow ? `${styles.detail} ${mobile.pane}` : styles.detail} aria-label="Item details">
 			<div className={styles.tools}>
 				<IconButton aria-label="Back to list" onClick={close}>
 					<ArrowBackIcon />
@@ -307,7 +464,7 @@ export function ItemPane({
 					GitHub
 				</ButtonLink>
 			</div>
-			<div className={styles.stack}>
+			<div className={`${styles.stack} ${mobile.content}`}>
 				<h2 className={styles.copy}>{item.title}</h2>
 				{completed && (
 					<output className={styles.note}>
@@ -352,26 +509,7 @@ export function ItemPane({
 						))}
 					</div>
 				)}
-				{job && (
-					<div className={styles.actions}>
-						<Button hierarchy="secondary" onClick={() => openSession(job.session)}>
-							Open work session
-						</Button>
-						<span className={styles.meta}>
-							{workNames[job.action]} · {job.status}
-						</span>
-						{!completed && !repo.archived && canReadDraft(job, item) && (
-							<Button hierarchy="secondary" disabled={locked || loading || !!reply} onClick={insertDraft}>
-								{loading ? "Loading draft…" : "Use agent draft"}
-							</Button>
-						)}
-						{draftError && (
-							<span role="alert" className={styles.error}>
-								{draftError}
-							</span>
-						)}
-					</div>
-				)}
+				{!docked && session}
 				{completed ? (
 					reply && (
 						<label htmlFor="oss-unsent">
@@ -382,110 +520,53 @@ export function ItemPane({
 				) : repo.archived ? (
 					<p className={styles.note}>This repository is archived.</p>
 				) : (
-					<>
-						{queued ? (
-							<p className={styles.note}>Queued for batch review.</p>
-						) : (
-							<>
-								{blocked ? (
-									<p className={styles.note}>{blocked}</p>
-								) : (
-									requiresApproval && (
-										<p className={styles.note}>
-											Preview only. You’ll be asked to approve before a local work session can run code.
-										</p>
-									)
-								)}
-								<div className={styles.actions}>
-									{actions.map((action, index) => (
-										<Button
-											hierarchy={index === 0 ? "primary" : "secondary"}
-											key={action}
-											disabled={locked || !!blocked || job?.status === "working"}
-											onClick={() => work(action)}
-										>
-											{workNames[action]}
-										</Button>
-									))}
-								</div>
-								<details className={styles.fold}>
-									<summary>Session options</summary>
-									{job && (
-										<label className={styles.fresh}>
-											<input
-												type="checkbox"
-												checked={fresh}
-												onChange={(event) => setFresh(event.currentTarget.checked)}
-											/>
-											Start a new work session instead of resuming
-										</label>
-									)}
-									<label htmlFor="oss-checkout">
-										Local checkout (optional)
-										<Input
-											id="oss-checkout"
-											value={checkout}
-											onValueChange={setCheckout}
-											placeholder="Absolute path to a repository"
-										/>
-									</label>
-								</details>
-							</>
-						)}
-						<details ref={composer} className={styles.fold}>
-							<summary>Reply or {pr ? "merge" : "close"} on GitHub</summary>
-							<div className={styles.stack}>
-								<TextArea
-									rows={4}
-									aria-label="Public reply"
-									placeholder="Write a public reply…"
-									value={reply}
-									onChange={(event) => {
-										if (!reply) setDraftRevision(revision(item));
-										setReply(event.currentTarget.value);
-									}}
-								/>
-								{reply && draftRevision !== revision(item) && (
-									<p className={styles.note}>
-										This item changed since you started your reply. Review the latest discussion before
-										posting.
-									</p>
-								)}
-								<div className={styles.actions}>
-									<Button
-										hierarchy="secondary"
-										disabled={locked || !reply.trim()}
-										onClick={() => send({ op: "publish", key, mutation: { kind: "reply", body: reply } })}
-									>
-										Preview reply
-									</Button>
-									{pr ? (
-										<Button
-											hierarchy="secondary"
-											disabled={locked || !canWrite || item.draft}
-											onClick={() => send({ op: "publish", key, mutation: { kind: "merge" } })}
-										>
-											Review merge
-										</Button>
-									) : (
-										<Button
-											hierarchy="secondary"
-											semantic="negative"
-											disabled={locked}
-											onClick={() => send({ op: "publish", key, mutation: { kind: "close" } })}
-										>
-											Review closure
-										</Button>
-									)}
-								</div>
-							</div>
-						</details>
-					</>
+					!docked && (
+						<>
+							{notice && <p className={styles.note}>{notice}</p>}
+							{options}
+							<details ref={composer} className={styles.fold}>
+								<summary>Reply or {pr ? "merge" : "close"} on GitHub</summary>
+								{editor}
+							</details>
+						</>
+					)
 				)}
-				{snoozed && <div className={styles.meta}>Snoozed until {new Date(until).toLocaleString()}</div>}
-				{!completed && <Snooze keys={[key]} send={send} busy={busy} snoozed={snoozed} />}
+				{!docked && snooze}
 				{!completed && <Conversation {...conversation} />}
 			</div>
+			{docked && (
+				<footer className={mobile.dock}>
+					<div className={mobile.panel}>
+						{panel === "reply" && editor}
+						{panel === "more" && (
+							<>
+								{session}
+								{options}
+								{resolve}
+								{snooze}
+							</>
+						)}
+					</div>
+					{notice && <p className={styles.meta}>{notice}</p>}
+					<div className={mobile.bar}>
+						{!queued && workButton(primary)}
+						<Button
+							hierarchy="secondary"
+							aria-expanded={panel === "reply"}
+							onClick={() => setPanel(panel === "reply" ? null : "reply")}
+						>
+							Reply
+						</Button>
+						<Button
+							hierarchy="secondary"
+							aria-expanded={panel === "more"}
+							onClick={() => setPanel(panel === "more" ? null : "more")}
+						>
+							More
+						</Button>
+					</div>
+				</footer>
+			)}
 		</section>
 	);
 }

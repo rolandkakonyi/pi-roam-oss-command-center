@@ -69,9 +69,10 @@ function agentTools(role: string): CodeModeTool[] {
 				const result = await run({ op: "act", command }, context);
 				if (!result.proposal || result.error) return answered(result);
 				try {
+					const { review, ...input } = result.proposal;
 					const receipt = await raiseAsAgents(
 						DashboardApproval,
-						{ input: result.proposal, why: "Review the proposed OSS Command Center action before it runs." },
+						{ input, why: review?.target ?? "Review the proposed OSS Command Center action before it runs." },
 						context,
 					);
 					return answered({ ...result, receipt, applied: false });
