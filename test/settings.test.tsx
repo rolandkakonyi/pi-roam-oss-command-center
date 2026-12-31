@@ -23,7 +23,10 @@ it("previews a visual rule without applying it and lets the maintainer inspect e
 	};
 	const changes: unknown[] = [];
 	const state = initialRules();
-	page.render(<Settings login="alice" state={state} repos={[repo]} propose={(c) => changes.push(c)} />);
+	const sessionProps = { limit: 3, changeLimit: (limit: number) => changes.push(limit) };
+	page.render(
+		<Settings {...sessionProps} login="alice" state={state} repos={[repo]} propose={(c) => changes.push(c)} />,
+	);
 	await page.user.click(await page.screen.findByRole("button", { name: "Add rule" }));
 	await page.user.type(await page.screen.findByLabelText("Rule name"), "Owned projects");
 	await page.user.click(page.screen.getByRole("combobox", { name: "Retention" }));
@@ -40,7 +43,9 @@ it("previews a visual rule without applying it and lets the maintainer inspect e
 		op: "remove",
 		name: "Owned projects",
 	}).next;
-	page.render(<Settings login="alice" state={pending} repos={[repo]} propose={(c) => changes.push(c)} />);
+	page.render(
+		<Settings {...sessionProps} login="alice" state={pending} repos={[repo]} propose={(c) => changes.push(c)} />,
+	);
 	await page.user.click(await page.screen.findByRole("button", { name: "Stop after work" }));
 	assert.deepEqual(changes[2], { op: "resolve", repo: "Alice/example", action: "finish" });
 	await page.user.click(page.screen.getByRole("button", { name: "Revise rules" }));

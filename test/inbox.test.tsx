@@ -241,6 +241,38 @@ it("drills into Trending counts by author without mixing in Dependabot or losing
 	assert.match(pane.textContent ?? "", /External/);
 });
 
+it("proposes a parallel limit in Settings and shows capacity on Work and blocked items", async () => {
+	const { screen, user, commands } = await render({
+		...dashboard(),
+		sessionLimit: 1,
+		jobs: [
+			{
+				key: bot.key,
+				task: bot,
+				session: "active",
+				project: "project",
+				folder: "/tree",
+				head: bot.head,
+				action: "review",
+				status: "working",
+				updatedAt: now,
+			},
+		],
+	});
+	await user.click(await screen.findByText(issue.title));
+	await screen.findByText(/Parallel session limit reached/);
+	assert.equal((screen.getByRole("button", { name: "Investigate" }) as HTMLButtonElement).disabled, true);
+	await user.click(screen.getByRole("button", { name: "Work" }));
+	await screen.findByText("1 active · Limit 1 · 0 queued");
+	await user.click(screen.getByRole("button", { name: "Settings" }));
+	const limit = await screen.findByRole("combobox", { name: "Parallel work sessions" });
+	assert.equal(limit.textContent, "1");
+	await user.click(limit);
+	await user.click(await screen.findByRole("option", { name: "5" }));
+	assert.deepEqual(commands.at(-1), { op: "sessionLimit", limit: 5 });
+	assert.equal(limit.textContent, "1");
+});
+
 it("separates routine bot updates and excludes queued reviews from a new batch", async () => {
 	const queued = { ...bot, title: "Queued update", key: "R#3", number: 3 };
 	const { screen, user, commands } = await render({

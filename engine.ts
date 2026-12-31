@@ -4,8 +4,8 @@ import { commandGuide, parseCommand } from "./commands.ts";
 import { authError, Github } from "./github.ts";
 import type { Item, Job, Repo } from "./model.ts";
 import {
-	active,
 	busyGroup,
+	checkedWorkPlan,
 	type Data,
 	eligible,
 	enqueue,
@@ -19,7 +19,7 @@ import {
 } from "./operations.ts";
 import { evaluate, inclusion, propose, ruleGuide } from "./rules.ts";
 import type { Sessions } from "./sessions.ts";
-import type { Command, State } from "./state.ts";
+import { active, type Command, type State, sessionCapacity } from "./state.ts";
 import { authorship, canReadDraft, classify, jobAlerts, jobFor, openCounts, reconcile } from "./triage.ts";
 import { prepareWork, workPrompt } from "./work.ts";
 
@@ -86,30 +86,18 @@ export async function refresh(data: Data, github: Client) {
 async function launch(data: Data, cmd: Extract<Command, { op: "work" }>, svc: Services, ctx: Context, group?: string) {
 	const { state } = data;
 	const { repo, item } = eligible(state, cmd.key);
+	const { existing, linkedPR } = checkedWorkPlan(state, item, cmd.fresh);
 	const github = svc.github(state.login);
 	verifyCurrent(item, await github.current(repo, item));
-	const related = !cmd.fresh ? jobFor(state, item) : undefined;
-	// A linked issue can reuse the PR worktree only after verifying the same approved checkout.
-	const same = related?.key === item.key && related.head === item.head;
-	const linkedIssue =
-		item.kind === "issue" &&
-		related?.head &&
-		state.items.find((i) => i.key === related.key && i.head === related.head && !i.external && !i.dependabot);
-	if (linkedIssue) verifyCurrent(linkedIssue, await github.current(repo, linkedIssue));
-	const existing = same || linkedIssue ? related : undefined;
+	if (linkedPR) verifyCurrent(linkedPR, await github.current(repo, linkedPR));
 	if (item.dependabot && !group && state.queue.some((q) => q.key === item.key))
 		throw new Error("This dependency review is already queued.");
-	if (
-		item.dependabot &&
-		!(existing && active(existing)) &&
-		state.jobs.filter((j) => active(j) && data.groups[j.session]).length >= 3
-	)
-		throw new Error("Three dependency reviews are active. Add this PR to a batch instead.");
-	const { folder, checkout } = await svc.prepare(repo, linkedIssue || item, state.login, existing, cmd.checkout);
+	const checkoutItem = linkedPR ?? item;
+	const { folder, checkout } = await svc.prepare(repo, checkoutItem, state.login, existing, cmd.checkout);
 	const prompt =
 		workPrompt(repo, item, state.login, cmd.action, group ? data.research[group] : undefined) +
-		(linkedIssue
-			? `\nThis session also tracks PR #${linkedIssue.number} at ${linkedIssue.head}. Stop if its head changes.`
+		(linkedPR
+			? `\nThis session also tracks PR #${linkedPR.number} at ${linkedPR.head}. Stop if its head changes.`
 			: "");
 	const startedAt = iso();
 	const result = await svc.sessions.launch(
@@ -120,9 +108,9 @@ async function launch(data: Data, cmd: Extract<Command, { op: "work" }>, svc: Se
 		...result,
 		folder,
 		action: cmd.action,
-		key: linkedIssue ? linkedIssue.key : item.key,
+		key: checkoutItem.key,
 		status: "working",
-		head: linkedIssue ? linkedIssue.head : item.head,
+		head: checkoutItem.head,
 		task: { key: item.key, updatedAt: item.updatedAt },
 		updatedAt: startedAt,
 	};
@@ -134,7 +122,7 @@ async function launch(data: Data, cmd: Extract<Command, { op: "work" }>, svc: Se
 async function drain(data: Data, svc: Services, ctx: Context) {
 	const { state } = data;
 	while (state.queue.length && !state.suspended) {
-		if (state.jobs.filter((j) => active(j) && data.groups[j.session]).length >= 3) return;
+		if (sessionCapacity(state).full) return;
 		const index = state.queue.findIndex((q) => !busyGroup(data, q.group));
 		if (index < 0) return;
 		const [q] = state.queue.splice(index, 1);
@@ -186,6 +174,9 @@ export async function tick(data: Data, svc: Services, ctx: Context, due: boolean
 async function apply(data: Data, cmd: Proposed, svc: Services, ctx: Context) {
 	const { state } = data;
 	switch (cmd.op) {
+		case "sessionLimit":
+			state.sessionLimit = cmd.limit;
+			return { applied: true, sessionLimit: cmd.limit };
 		case "work":
 			return { job: await launch(data, cmd, svc, ctx) };
 		case "batch":
@@ -320,6 +311,7 @@ export async function fromAgent(data: Data, session: string, input: string, svc:
 	const byRepo = Map.groupBy(state.items, (item) => item.repoId);
 	return {
 		...state,
+		sessionLimit: sessionCapacity(state).limit,
 		repos: state.repos.map((repo) =>
 			tracked(state, repo) ? { ...repo, openCounts: openCounts(byRepo.get(repo.id) ?? []) } : repo,
 		),

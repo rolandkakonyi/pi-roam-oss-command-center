@@ -23,7 +23,7 @@ import { AuthorBadge, authorLabels, ItemPane, Snooze, Stamp, workNames } from ".
 import type { Detail, Repo } from "./model.ts";
 import { inclusion, repoName } from "./rules.ts";
 import { Settings } from "./settings.tsx";
-import type { Command, Lane, Section, State, View } from "./state.ts";
+import { active, type Command, type Lane, type Section, type State, sessionCapacity, type View } from "./state.ts";
 import { authorship, classify, growth, jobFor, openCounts } from "./triage.ts";
 
 type InboxProps = {
@@ -235,10 +235,7 @@ function ItemList(props: AreaProps) {
 	const filtered = !!filter || !!repoId || scope !== "all";
 	const all = visible.length === selection.length;
 	const candidates = selection.length ? selection : visible;
-	const unavailable = new Set([
-		...state.queue.map((q) => q.key),
-		...state.jobs.filter((job) => job.status === "working" || job.status === "needs-you").map((job) => job.key),
-	]);
+	const unavailable = new Set([...state.queue.map((q) => q.key), ...state.jobs.filter(active).map((job) => job.key)]);
 	const review = candidates.filter((key) => !unavailable.has(key));
 	return (
 		<div className={styles.split} data-detail={!!current && !picking}>
@@ -506,6 +503,7 @@ function Repositories({ state, filter, go, repos }: AreaProps) {
 }
 
 function Work({ state, filter, go, openSession }: AreaProps) {
+	const { used, limit } = sessionCapacity(state);
 	const byKey = new Map(state.items.map((item) => [item.key, item]));
 	const repoNames = new Map(state.repos.map((repo) => [repo.id, repoName(repo)]));
 	const jobs = [...state.queue, ...state.jobs].flatMap((entry) => {
@@ -522,8 +520,7 @@ function Work({ state, filter, go, openSession }: AreaProps) {
 	return (
 		<div className={styles.scroll}>
 			<div className={styles.meta}>
-				{state.jobs.filter((j) => j.status === "working" || j.status === "needs-you").length} active ·{" "}
-				{state.queue.length} queued
+				{used} active · Limit {limit} · {state.queue.length} queued
 			</div>
 			{!jobs.length && (
 				<Blank title={filter ? "No matches" : "No work sessions yet"}>
@@ -641,6 +638,8 @@ function Area(props: AreaProps) {
 			return (
 				<div className={styles.scroll}>
 					<Settings
+						limit={sessionCapacity(state).limit}
+						changeLimit={(limit) => void send({ op: "sessionLimit", limit })}
 						state={state.rules}
 						repos={state.repos}
 						login={state.login}

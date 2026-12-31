@@ -18,6 +18,7 @@ export type State = {
 	rules: RulesState;
 	items: Item[];
 	jobs: Job[];
+	sessionLimit?: number;
 	queue: QueueEntry[];
 	snoozes: Record<string, string>;
 	alerts: Alert[];
@@ -32,6 +33,7 @@ export type Command =
 	| { op: "refresh" }
 	| { op: "connect"; login?: string }
 	| { op: "session" }
+	| { op: "sessionLimit"; limit: number }
 	| { op: "navigate"; view: View }
 	| { op: "rules"; change: unknown }
 	| { op: "snooze"; keys: string[]; until: string }
@@ -42,4 +44,17 @@ export type Command =
 	| { op: "publish"; key: string; mutation: Mutation }
 	| { op: "approve"; id: string }
 	| { op: "cancel"; id: string };
+export const defaultSessionLimit = 3;
+export const maxSessionLimit = 16;
+
+export function active(job: Job) {
+	return job.status === "working" || job.status === "needs-you";
+}
+
+export function sessionCapacity(state: State) {
+	const used = state.jobs.filter(active).length;
+	const limit = state.sessionLimit ?? defaultSessionLimit;
+	return { used, limit, full: used >= limit };
+}
+
 export type Lane = "attention" | "waiting" | "ready" | "working" | "backlog" | "snoozed" | "other";

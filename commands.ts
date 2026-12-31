@@ -3,6 +3,7 @@ import {
 	arr,
 	bool,
 	checkValue,
+	int,
 	lit,
 	obj,
 	oneOf,
@@ -12,7 +13,7 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
-import type { Command } from "./state.ts";
+import { type Command, maxSessionLimit } from "./state.ts";
 
 const sections = ["inbox", "repositories", "work", "dependabot", "trending", "notifications", "settings"] as const;
 const actions = ["investigate", "plan", "implement", "review", "draft", "fix"] as const;
@@ -37,6 +38,7 @@ const command = union([
 	obj({ op: lit("refresh") }),
 	obj({ op: lit("connect"), login: opt(login) }),
 	obj({ op: lit("session") }),
+	obj({ op: lit("sessionLimit"), limit: int({ min: 1, max: maxSessionLimit }) }),
 	obj({ op: lit("navigate"), view }),
 	obj({ op: lit("rules"), change: unknown() }),
 	obj({ op: lit("snooze"), keys, until: str() }),
@@ -89,5 +91,6 @@ export const commandGuide = `Send one JSON command at a time. Use exact item key
 {"op":"read","ids":["notification-id"]} marks notifications read.
 {"op":"work","key":"R_abc#1","action":"review"} starts or resumes work. Actions: ${actions.join(", ")}. Optional fresh: true for a new session, checkout: absolute path for a specific local checkout.
 {"op":"readDraft","key":"R_abc#1"} reads the completed public reply draft for that item. Check it before proposing publication.
+{"op":"sessionLimit","limit":2} proposes changing the maximum parallel work sessions (1–${maxSessionLimit}, including sessions awaiting input). Inspect sessionLimit for the current value.
 {"op":"batch","keys":["R_abc#1","R_def#2"]} proposes a Dependabot review batch.
 {"op":"publish","key":"R_abc#1","mutation":{"kind":"reply","body":"Proposed public reply"}} proposes an action for human review. Other mutations: {"kind":"close"} for an issue, {"kind":"merge"} for a pull request.`;

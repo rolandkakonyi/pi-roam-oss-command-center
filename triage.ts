@@ -1,6 +1,6 @@
 import type { Item, Job, Repo } from "./model.ts";
 import { inclusion } from "./rules.ts";
-import type { Alert, Lane, State } from "./state.ts";
+import { type Alert, active, type Lane, type State, sessionCapacity } from "./state.ts";
 
 const dayMs = 86_400_000;
 const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -35,6 +35,23 @@ export function jobFor(state: State, item: Item): Job | undefined {
 	if (pulls.length !== 1 || pulls[0].linked.length !== 1) return;
 	const linkedKey = item.kind === "issue" ? pulls[0].key : `${item.repoId}#${issueNumber}`;
 	return state.jobs.find((job) => job.key === linkedKey);
+}
+
+export function workPlan(state: State, item: Item, fresh = false) {
+	const related = fresh ? undefined : jobFor(state, item);
+	const same = related?.key === item.key && related.head === item.head;
+	// Only a matching, trusted PR checkout can be resumed for its linked issue.
+	const linkedPR =
+		item.kind === "issue" && related?.head
+			? state.items.find((i) => i.key === related.key && i.head === related.head && !i.external && !i.dependabot)
+			: undefined;
+	const existing = same || linkedPR ? related : undefined;
+	const { limit, full } = sessionCapacity(state);
+	const blocked =
+		full && !(existing && active(existing))
+			? `Parallel session limit reached (${limit}). Wait for a session to finish or change the limit in Settings.`
+			: undefined;
+	return { existing, linkedPR, blocked };
 }
 
 export function canReadDraft(job: Job | undefined, item: Item) {

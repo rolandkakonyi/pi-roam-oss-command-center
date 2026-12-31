@@ -175,6 +175,63 @@ it("keeps a linked issue draft on its intended discussion and requires a separat
 	await assert.rejects(send(read), /No completed draft/);
 });
 
+it("shares approved capacity across manual and queued sessions, including work awaiting input", async () => {
+	const own = { ...pr(1), author: login, dependabot: false };
+	const other = { ...own, number: 2, key: "R#2" };
+	const { data, send, agent, approve, svc, launches } = fixture([own, other, pr(3), pr(4)]);
+	const inspect = async () => ((await agent("desk", { op: "inspect" })) as { sessionLimit: number }).sessionLimit;
+	await agent("desk", { op: "act", command: JSON.stringify({ op: "sessionLimit", limit: 1 }) });
+	assert.match(data.state.proposal!.summary, /3 → 1/);
+	assert.equal(await inspect(), 3);
+	await approve();
+	assert.equal(await inspect(), 1);
+	const work = { op: "work" as const, key: own.key, action: "review" as const };
+	await send(work);
+	data.state.jobs[0].status = "needs-you";
+	await assert.rejects(send({ ...work, key: other.key }), /limit reached/);
+	await assert.rejects(send({ ...work, key: "R#3" }), /limit reached/);
+	await assert.rejects(send({ ...work, fresh: true }), /limit reached/);
+	assert.equal(data.state.proposal, undefined);
+	await send({ op: "batch", keys: ["R#3", "R#4"] });
+	assert.match(data.state.proposal!.summary, /session limit: 1/);
+	await approve();
+	assert.equal(data.state.queue.length, 2);
+	await tick(data, svc, ctx, false);
+	assert.equal(launches.length, 1);
+	await send(work);
+	assert.equal(data.state.jobs[0].status, "working");
+	assert.equal(data.state.jobs.length, 1);
+	data.state.jobs[0].status = "idle";
+	await tick(data, svc, ctx, false);
+	assert.equal(launches.length, 2);
+	assert.deepEqual(
+		data.state.queue.map((q) => q.key),
+		["R#4"],
+	);
+	await assert.rejects(send(work), /limit reached/);
+});
+
+it("changes the queue limit without stopping work or requiring another batch approval", async () => {
+	const items = [pr(1), pr(2), pr(3), pr(4), pr(5)];
+	const { data, send, approve, svc, launches } = fixture(items);
+	await send({ op: "batch", keys: items.map((i) => i.key) });
+	await approve();
+	assert.equal(launches.length, 3);
+	await send({ op: "sessionLimit", limit: 1 });
+	await approve();
+	await tick(data, svc, ctx, false);
+	assert.deepEqual(
+		data.state.jobs.map((j) => j.status),
+		["working", "working", "working"],
+	);
+	assert.equal(data.state.queue.length, 2);
+	await send({ op: "sessionLimit", limit: 4 });
+	await approve();
+	await tick(data, svc, ctx, false);
+	assert.equal(launches.length, 4);
+	assert.equal(data.state.queue.length, 1);
+});
+
 it("shares research within approved batches, uses independent sessions and enforces the cap", async () => {
 	const items = [pr(1), pr(2, 1), pr(3), pr(4), pr(5)];
 	const { data, send, approve, svc, launches, agent } = fixture(items);

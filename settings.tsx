@@ -14,6 +14,7 @@ import {
 	repoName,
 } from "./rules.ts";
 import styles from "./settings.module.css";
+import { defaultSessionLimit, maxSessionLimit } from "./state.ts";
 
 type Props = { state: RulesState; repos: Repo[]; login: string; propose: (change: unknown) => void };
 
@@ -489,10 +490,33 @@ function Rules({ state, repos, login, propose }: Props) {
 		</>
 	);
 }
-export function Settings(props: Props) {
+const sessionLimits = Array.from({ length: maxSessionLimit }, (_, i) => String(i + 1));
+
+export function Settings({
+	limit,
+	changeLimit,
+	...props
+}: Props & { limit: number; changeLimit: (limit: number) => void }) {
 	const { state, propose } = props;
 	return (
 		<div className={styles.settings} data-selectable="">
+			<section className={styles.section}>
+				<div className={styles.row}>
+					<h3>Parallel work sessions</h3>
+					<div className={styles.limit}>
+						<Pick
+							label="Parallel work sessions"
+							choices={sessionLimits}
+							value={String(limit)}
+							change={(value) => changeLimit(Number(value))}
+						/>
+					</div>
+				</div>
+				<p>
+					Limit work across all repositories, including Dependabot reviews and sessions waiting for you. The
+					assistant doesn’t count. Lowering the limit won’t stop running work. Default: {defaultSessionLimit}.
+				</p>
+			</section>
 			<Rules {...props} key={JSON.stringify(state.config)} />
 			<details className={styles.fold}>
 				<summary>Change history · {state.history.length}</summary>

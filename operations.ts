@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Item, Job, Repo } from "./model.ts";
+import type { Item, Repo } from "./model.ts";
 import { inclusion, initialRules, propose, repoName } from "./rules.ts";
-import type { Command, Proposal, State } from "./state.ts";
+import { active, type Command, type Proposal, type State, sessionCapacity } from "./state.ts";
+import { workPlan } from "./triage.ts";
 import { dependencyGroup } from "./work.ts";
 
-export type Proposed = Extract<Command, { op: "rules" | "batch" | "work" | "publish" | "snooze" }>;
+export type Proposed = Extract<Command, { op: "rules" | "sessionLimit" | "batch" | "work" | "publish" | "snooze" }>;
 export type Data = {
 	state: State;
 	pending?: { command: Proposed; binding: string };
@@ -47,10 +48,17 @@ export function eligible(state: State, key: string) {
 	if (result.repo.archived) throw new Error("Archived repository. No work or GitHub actions allowed.");
 	return result;
 }
+export function checkedWorkPlan(state: State, item: Item, fresh?: boolean) {
+	const plan = workPlan(state, item, fresh);
+	if (plan.blocked) throw new Error(plan.blocked);
+	return plan;
+}
+
 export function needsApproval(state: State, command: Proposed) {
 	switch (command.op) {
 		case "work": {
 			const { item, repo } = eligible(state, command.key);
+			checkedWorkPlan(state, item, command.fresh);
 			return (
 				!!command.checkout ||
 				item.external ||
@@ -73,6 +81,17 @@ export function describe(state: State, command: Proposed, now: string) {
 	};
 	let title: string, summary: string;
 	switch (command.op) {
+		case "sessionLimit": {
+			const { limit } = sessionCapacity(state);
+			if (limit === command.limit) throw new Error("The session limit is already set to this value.");
+			title = "Change the parallel session limit?";
+			summary =
+				`Parallel work sessions: ${limit} → ${command.limit}. ` +
+				(command.limit > limit
+					? "More approved reviews can run at once and use inference credits."
+					: "Existing sessions will continue. New work waits for capacity.");
+			break;
+		}
 		case "rules":
 			title = "Apply configuration changes?";
 			summary = propose(state.rules, state.repos, state.login, now, command.change).summary;
@@ -96,7 +115,7 @@ export function describe(state: State, command: Proposed, now: string) {
 			});
 			title = `Authorize ${entries.length} dependency reviews?`;
 			summary = [
-				"Each PR runs in its own worktree. Installing dependencies may execute third-party code. Shared research, up to three concurrent validations. No merge is authorized.",
+				`Each PR runs in its own worktree. Installing dependencies may execute third-party code. Shared research. Current parallel session limit: ${sessionCapacity(state).limit}. No merge is authorized.`,
 				...entries,
 			].join("\n\n");
 			break;
@@ -159,9 +178,6 @@ export function verifyCurrent(old: Item, current: Item) {
 
 export function groupFor(data: Data, key: string) {
 	return dependencyGroup(eligible(data.state, key).item);
-}
-export function active(job: Job) {
-	return job.status === "working" || job.status === "needs-you";
 }
 export function busyGroup(data: Data, group: string) {
 	return !data.research[group] && data.state.jobs.some((j) => active(j) && data.groups[j.session] === group);

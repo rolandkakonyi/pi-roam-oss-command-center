@@ -48,6 +48,9 @@
 .row > * {
 	max-inline-size: 100%;
 }
+.limit {
+	inline-size: 6rem;
+}
 .row .term {
 	flex: 1 1 11em;
 	min-inline-size: min(7em, 100%);

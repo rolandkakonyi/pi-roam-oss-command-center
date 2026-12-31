@@ -57,6 +57,11 @@ it("loads on Pi, scopes tool access to the private session and applies only a hu
 			assert.equal((await send({ op: "approve", id: propose.id })).applied, true);
 			assert.equal(snapshot().rules.matches.repo.included, true);
 			assert.match((await send({ op: "approve", id: propose.id })).error, /resolved/);
+			const limit = await send({ op: "sessionLimit", limit: 5 });
+			assert.equal((await send({ op: "approve", id: limit.proposal.id })).applied, true);
+			assert.equal(snapshot().sessionLimit, 5);
+			await send({ op: "refresh" });
+			assert.equal(snapshot().sessionLimit, 5);
 		},
 		context,
 		{ principal: primary },

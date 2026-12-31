@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import type { Detail, Item, Repo, WorkAction } from "./model.ts";
 import type { Command, State } from "./state.ts";
-import { authorship, canReadDraft, jobFor } from "./triage.ts";
+import { authorship, canReadDraft, jobFor, workPlan } from "./triage.ts";
 
 export const authorLabels = { mine: "Mine", external: "External", dependabot: "Dependabot" };
 
@@ -208,6 +208,7 @@ export function ItemPane({
 			other.repoId === item.repoId && (item.linked.includes(other.number) || other.linked.includes(item.number)),
 	);
 	const job = jobFor(state, item);
+	const { blocked } = workPlan(state, item, fresh);
 	const requiresApproval =
 		item.external || item.dependabot || repo.owner.toLowerCase() !== state.login.toLowerCase() || !!checkout.trim();
 	const actions: WorkAction[] = pr ? ["review", "fix", "draft"] : ["investigate", "plan", "implement", "draft"];
@@ -324,17 +325,21 @@ export function ItemPane({
 							<p className={styles.note}>Queued for batch review.</p>
 						) : (
 							<>
-								{requiresApproval && (
-									<p className={styles.note}>
-										Preview only. You’ll be asked to approve before a local work session can run code.
-									</p>
+								{blocked ? (
+									<p className={styles.note}>{blocked}</p>
+								) : (
+									requiresApproval && (
+										<p className={styles.note}>
+											Preview only. You’ll be asked to approve before a local work session can run code.
+										</p>
+									)
 								)}
 								<div className={styles.actions}>
 									{actions.map((action, index) => (
 										<Button
 											hierarchy={index === 0 ? "primary" : "secondary"}
 											key={action}
-											disabled={locked || job?.status === "working"}
+											disabled={locked || !!blocked || job?.status === "working"}
 											onClick={() => work(action)}
 										>
 											{workNames[action]}
