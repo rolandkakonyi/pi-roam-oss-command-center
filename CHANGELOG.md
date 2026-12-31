@@ -4,6 +4,7 @@
 
 ### Added
 
+- Read Markdown discussions in the inbox, open items from their repository links and see full PR line and file counts beside Diff.
 - Set a shared parallel work session limit in Settings and see active and queued work against it in Work.
 - Filter the inbox by author and compare your open issues and PRs with external contributions in Trending. Dependabot updates are counted separately.
 

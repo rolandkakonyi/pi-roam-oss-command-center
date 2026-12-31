@@ -68,6 +68,9 @@ const pull = {
 	body: "Changes",
 	url: "https://github.com/acme/editor/pull/2",
 	headRefOid: "abcd",
+	additions: 13000,
+	deletions: 7,
+	changedFiles: 25,
 	isDraft: false,
 	mergeStateStatus: "CLEAN",
 	reviewDecision: "APPROVED",
@@ -232,14 +235,27 @@ test("attention includes mentions, assignments, participation and review request
 });
 
 test("detail includes GitHub review conversation, named checks and a bounded plain-text diff", async (t) => {
-	const { client, diffs } = fixture(t, inbox, current, new Response("x".repeat(300000)));
+	const { client, diffs, requests } = fixture(t, inbox, current, new Response("x".repeat(300000)));
 	const [, pr] = await client.items(repo);
 	const detail = await client.detail(repo, pr);
 	assert.deepEqual(detail.comments, [{ ...review, author: "reviewer" }]);
 	assert.deepEqual(detail.checks, ["CI: SUCCESS", "Style: SUCCESS"]);
+	assert.match(requests[1].query, /additions deletions changedFiles/);
+	assert.deepEqual(detail.stats, { additions: 13000, deletions: 7, changedFiles: 25 });
 	assert.equal(detail.diff.length, 256 * 1024);
 	assert.ok(detail.truncated);
 	assert.deepEqual(diffs, ["https://api.github.com/repos/acme/editor/pulls/2"]);
+});
+
+test("keeps discussion, checks and totals when GitHub declines a large diff", async (t) => {
+	const { client } = fixture(t, inbox, current, new Response("not a patch", { status: 406 }));
+	const [, pr] = await client.items(repo);
+	const detail = await client.detail(repo, pr);
+	assert.equal(detail.diff, "");
+	assert.ok(detail.truncated);
+	assert.equal(detail.stats?.changedFiles, 25);
+	assert.equal(detail.comments[0].body, review.body);
+	assert.equal(detail.checks.length, 2);
 });
 
 test("archived and permission-changed repositories block work while reads remain available", async (t) => {

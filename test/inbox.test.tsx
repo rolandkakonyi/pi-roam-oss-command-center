@@ -5,7 +5,7 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { Inbox } from "../inbox.tsx";
-import type { Item, Repo } from "../model.ts";
+import type { Detail, Item, Repo } from "../model.ts";
 import { evaluate, initialRules } from "../rules.ts";
 import type { Command, State } from "../state.ts";
 
@@ -78,7 +78,7 @@ function dashboard(): State {
 		view: { section: "inbox", filter: "", repoId: "", selected: [] },
 	};
 }
-async function render(initial: State, phone = false) {
+async function render(initial: State, phone = false, detail: Partial<Detail> = {}) {
 	const page = await componentPage(phone ? { viewport: { phone: true, width: 390, height: 844 } } : {});
 	const commands: Command[] = [];
 	function Host() {
@@ -97,6 +97,7 @@ async function render(initial: State, phone = false) {
 					diff: "",
 					checks: [],
 					truncated: false,
+					...detail,
 				})}
 				send={async (command) => {
 					commands.push(command);
@@ -147,10 +148,75 @@ it("opens an unread item from an assistant suggestion without initiating work", 
 		alerts: [{ id: "one", key: issue.key, at: now, read: false, text: "Alice/sample#1: New issue" }],
 	});
 	await user.click(await screen.findByRole("button", { name: "Open issue" }));
-	await screen.findByText("Details of R#1");
+	await waitFor(() =>
+		assert.match(screen.getByRole("region", { name: "Item details" }).textContent ?? "", /Details of R#1/),
+	);
 	assert.deepEqual(commands, [
 		{ op: "navigate", view: { section: "inbox", filter: "", repoId: "", selected: ["R#1"] } },
 	]);
+});
+
+it("renders Markdown, links to the PR and shows full counts with the collapsed diff", async () => {
+	const pr = { ...bot, dependabot: false, url: "https://github.com/Alice/sample/pull/2" };
+	const { screen, user, commands } = await render(
+		{
+			...dashboard(),
+			items: [pr],
+			jobs: [
+				{
+					key: pr.key,
+					task: pr,
+					session: "work",
+					project: "project",
+					folder: "/tree",
+					head: pr.head,
+					action: "review",
+					status: "idle",
+					updatedAt: now,
+				},
+			],
+		},
+		false,
+		{
+			body: '## Changes\n\n- **Fixed** a bug in `save()`\n\n![Example](https://example.org/pixel)\n\n<img src="https://example.org/image" alt="Photo">',
+			comments: [
+				{
+					author: "alex",
+					createdAt: now,
+					url: `${pr.url}#comment`,
+					body: "[Read the docs](https://example.org/docs)\n\n> Looks good",
+				},
+			],
+			stats: { additions: 12, deletions: 10, changedFiles: 2 },
+			diff: "+one line",
+			truncated: true,
+		},
+	);
+	await user.click(await screen.findByText(pr.title));
+	await screen.findByRole("heading", { name: "Changes" });
+	const pane = screen.getByRole("region", { name: "Item details" });
+	assert.ok(screen.getByText("Fixed").closest("li"));
+	assert.ok(screen.getByText("save()").closest("code"));
+	assert.ok(screen.getByText("Looks good").closest("blockquote"));
+	assert.equal(pane.querySelector("img"), null);
+	assert.equal(screen.getByRole("link", { name: "Read the docs" }).getAttribute("href"), "https://example.org/docs");
+	for (const name of ["Alice/sample #2", "GitHub"]) {
+		const link = screen.getByRole("link", { name });
+		assert.equal(link.getAttribute("href"), pr.url);
+		assert.equal(link.getAttribute("target"), "_blank");
+	}
+	const diff = screen.getByText("Diff");
+	assert.match(diff.textContent ?? "", /\+12\s*−10\s*\(2 files\)/);
+	assert.ok(!diff.closest("details")?.open);
+	await user.click(diff);
+	assert.ok(screen.getByText("+one line").closest("pre"));
+	await user.click(screen.getByText("Session options"));
+	const fresh = screen.getByRole("checkbox", { name: "Start a new work session instead of resuming" });
+	const label = fresh.closest("label")!;
+	assert.ok(label.clientHeight < 2 * Number.parseFloat(getComputedStyle(label).lineHeight));
+	await user.click(fresh);
+	await user.click(screen.getByRole("button", { name: "Review" }));
+	assert.deepEqual(commands.at(-1), { op: "work", key: pr.key, action: "review", fresh: true });
 });
 
 it("shares a typed filter with the session and requests approval before publishing", async () => {
@@ -162,7 +228,11 @@ it("shares a typed filter with the session and requests approval before publishi
 		view: { section: "inbox", filter: "draft", repoId: "", selected: [] },
 	});
 	await user.click(screen.getByText(issue.title));
-	await screen.findByText("Details of R#1");
+	await waitFor(() =>
+		assert.match(screen.getByRole("region", { name: "Item details" }).textContent ?? "", /Details of R#1/),
+	);
+	assert.equal(screen.getByRole("link", { name: "Alice/sample #1" }).getAttribute("href"), issue.url);
+	assert.ok(!screen.queryByText("Diff"));
 	await user.click(screen.getByText("Reply or close on GitHub"));
 	await user.type(screen.getByRole("textbox", { name: "Public reply" }), "Reproduced!");
 	await user.click(screen.getByRole("button", { name: "Preview reply" }));

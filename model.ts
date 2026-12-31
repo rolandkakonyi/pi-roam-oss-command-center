@@ -37,7 +37,15 @@ export type Item = {
 	checks: string;
 	linked: number[];
 };
-export type Detail = { body: string; comments: Comment[]; diff: string; checks: string[]; truncated: boolean };
+export type DiffStats = { additions: number; deletions: number; changedFiles: number };
+export type Detail = {
+	body: string;
+	comments: Comment[];
+	diff: string;
+	stats?: DiffStats;
+	checks: string[];
+	truncated: boolean;
+};
 export type Mutation = { kind: "reply"; body: string } | { kind: "close" } | { kind: "merge" };
 export type WorkAction = "investigate" | "plan" | "implement" | "review" | "draft" | "fix";
 export type Job = {

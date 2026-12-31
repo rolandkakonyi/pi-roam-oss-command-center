@@ -1,3 +1,5 @@
+import { githubTags } from "@earendil-works/elanor-markdown/core";
+import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, ButtonLink, IconButton, Input, TextArea } from "@earendil-works/elanor-react";
 import { ArrowBackIcon, HistoryIcon, OpenInNewIcon, RefreshIcon } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
@@ -84,6 +86,10 @@ export function Snooze({
 	);
 }
 
+function DiscussionText({ text }: { text: string }) {
+	return <Markdown text={text} breaks allowedTags={githubTags} components={imageLinks} />;
+}
+
 function Conversation({ item, detail }: { item: Item; detail: (key: string) => Promise<Detail> }) {
 	const [data, setData] = useState<Detail>();
 	const [failure, setFailure] = useState("");
@@ -139,7 +145,16 @@ function Conversation({ item, detail }: { item: Item; detail: (key: string) => P
 						)}
 					</details>
 					<details className={styles.fold}>
-						<summary>Changed files</summary>
+						<summary>
+							Diff
+							{data.stats && (
+								<span className={styles.stats}>
+									<span className={styles.additions}>+{data.stats.additions}</span>{" "}
+									<span className={styles.deletions}>−{data.stats.deletions}</span> ({data.stats.changedFiles}{" "}
+									{data.stats.changedFiles === 1 ? "file" : "files"})
+								</span>
+							)}
+						</summary>
 						{data.diff ? (
 							<pre className={styles.diff}>{data.diff}</pre>
 						) : (
@@ -153,7 +168,7 @@ function Conversation({ item, detail }: { item: Item; detail: (key: string) => P
 				<div className={styles.meta}>
 					@{item.author} · <Stamp at={item.createdAt} />
 				</div>
-				<p>{data.body || "No description."}</p>
+				{data.body ? <DiscussionText text={data.body} /> : <p>No description.</p>}
 			</div>
 			{data.comments.map((comment) => (
 				<div key={comment.url} className={styles.copy}>
@@ -163,7 +178,7 @@ function Conversation({ item, detail }: { item: Item; detail: (key: string) => P
 						</a>{" "}
 						· <Stamp at={comment.createdAt} />
 					</div>
-					<p>{comment.body}</p>
+					<DiscussionText text={comment.body} />
 				</div>
 			))}
 		</div>
@@ -249,7 +264,9 @@ export function ItemPane({
 					<ArrowBackIcon />
 				</IconButton>
 				<span className={styles.meta}>
-					{repo.owner}/{repo.name} #{item.number}
+					<a href={item.url} target="_blank" rel="noreferrer">
+						{repo.owner}/{repo.name} #{item.number}
+					</a>
 					<AuthorBadge item={item} />
 				</span>
 				<ButtonLink
@@ -349,7 +366,7 @@ export function ItemPane({
 								<details className={styles.fold}>
 									<summary>Session options</summary>
 									{job && (
-										<label className={styles.actions}>
+										<label className={styles.fresh}>
 											<input
 												type="checkbox"
 												checked={fresh}

@@ -31,7 +31,7 @@
 	min-inline-size: 0;
 	min-block-size: 0;
 }
-.main :where(h1, h2, h3, p),
+.main :where(h1, h2, h3, p):not(:where(.copy *)),
 .proposal h2,
 .welcome :where(h1, p) {
 	margin: 0;
@@ -47,21 +47,21 @@
 	font: var(--semantic-typography-heading-app-2);
 	letter-spacing: var(--semantic-typography-heading-app-2-letter-spacing);
 }
-.detail h2,
+.detail > .stack > h2,
 .proposal h2 {
 	font: var(--semantic-typography-heading-app-4);
 }
 .entry h3,
-.detail h3 {
+.detail .stack > h3 {
 	font: var(--semantic-typography-heading-app-6);
 }
-.detail a:not([data-button]),
+.meta a,
 .entry h3 a {
 	color: inherit;
 	text-underline-offset: 0.2em;
 	text-decoration-color: var(--semantic-color-border-primary);
 }
-.copy a:hover,
+.meta a:hover,
 .entry h3 a:hover {
 	color: var(--semantic-color-text-link);
 }
@@ -376,6 +376,15 @@
 .fold[open] summary {
 	margin-block-end: var(--sm);
 }
+.fold .fresh {
+	display: flex;
+	align-items: center;
+	font: var(--compact);
+}
+.fresh input {
+	margin: 0;
+	flex: none;
+}
 .fold label + label {
 	margin-block-start: var(--sm);
 }
@@ -392,6 +401,24 @@
 	padding: var(--gap);
 	border-radius: var(--semantic-dimension-radius-medium);
 	font: var(--compact);
+}
+.stats {
+	display: inline-flex;
+	gap: var(--sm);
+	margin-inline-start: var(--gap);
+	font: var(--compact);
+	color: var(--muted);
+	white-space: nowrap;
+}
+.additions,
+.deletions {
+	font-weight: 600;
+}
+.additions {
+	color: var(--semantic-color-text-positive);
+}
+.deletions {
+	color: var(--semantic-color-text-negative);
 }
 .diff {
 	overflow: auto;
@@ -410,9 +437,18 @@
 	-webkit-user-select: text;
 	user-select: text;
 }
-.copy p {
-	white-space: pre-wrap;
-	margin-block-start: var(--xs);
+.copy {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+}
+.copy :is(h1, h2) {
+	font: var(--semantic-typography-heading-app-5);
+}
+.copy :is(h3, h4, h5, h6) {
+	font: var(--semantic-typography-heading-app-6);
+}
+.copy > .meta {
+	margin-block-end: var(--sm);
 }
 .copy + .copy {
 	border-block-start: var(--line);

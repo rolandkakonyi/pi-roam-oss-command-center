@@ -1,5 +1,5 @@
 import childProcess from "node:child_process";
-import type { Comment, Detail, Item, Mutation, Repo } from "./model.ts";
+import type { Comment, Detail, DiffStats, Item, Mutation, Repo } from "./model.ts";
 
 const host = "github.com";
 const api = `https://api.${host}`;
@@ -89,7 +89,7 @@ type Current = Repository & {
 	mergeCommitAllowed: boolean;
 	rebaseMergeAllowed: boolean;
 	issue?: Thread | null;
-	pullRequest?: Pull | null;
+	pullRequest?: (Pull & DiffStats) | null;
 };
 const repoFields = "id owner{login} name visibility isArchived viewerPermission";
 const page = "pageInfo{hasNextPage endCursor}";
@@ -114,6 +114,7 @@ function fields(pull: boolean, detail = false) {
    }}`
 		: "";
 	return `${thread} isDraft headRefOid mergeStateStatus reviewDecision
+   ${detail ? "additions deletions changedFiles" : ""}
    commits(last:1){nodes{commit{statusCheckRollup{state ${contexts}}}}}
    reviewRequests(first:100){nodes{requestedReviewer{... on User{login}}}}
    reviews(last:${detail ? 20 : 1}){${messages}}
@@ -193,6 +194,7 @@ function asItem(repo: Repo, thread: Thread, login: string): Item {
 
 // GitHub may return very large diffs. Stop reading once the preview is full.
 async function preview(response: Response) {
+	if (!response.ok) return { diff: "", truncated: true };
 	const reader = response.body?.getReader();
 	if (!reader) throw new Error(invalid);
 	const decoder = new TextDecoder();
@@ -248,6 +250,8 @@ export class Github {
 			this.#limited = true;
 			throw new Error(rateError);
 		}
+		// GitHub can decline the diff media type for large PRs. Keep the GraphQL discussion and totals.
+		if (!body && response.status === 406) return response;
 		if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}. Check permissions and refresh.`);
 		return response;
 	}
@@ -353,16 +357,17 @@ export class Github {
 	async detail(repo: Repo, item: Item): Promise<Detail> {
 		const { repository, thread, current } = await this.#read(repo, item, true);
 		if (current.head !== item.head) throw new Error(stale);
-		const reviews = repository.pullRequest?.reviews;
+		const pull = repository.pullRequest;
+		const reviews = pull?.reviews;
 		const comments: Comment[] = [...thread.comments.nodes, ...(reviews?.nodes ?? [])]
 			.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 			.map((m) => ({ author: m.author?.login ?? "ghost", body: m.body, createdAt: m.createdAt, url: m.url }));
-		const contexts = repository.pullRequest?.commits.nodes[0]?.commit.statusCheckRollup?.contexts;
+		const contexts = pull?.commits.nodes[0]?.commit.statusCheckRollup?.contexts;
 		const checks =
 			contexts?.nodes.map((c) =>
 				"name" in c ? `${c.name}: ${c.conclusion ?? c.status}` : `${c.context}: ${c.state}`,
 			) ?? [];
-		const patch = repository.pullRequest
+		const patch = pull
 			? await preview(
 					await this.#request(
 						`repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${item.number}`,
@@ -374,6 +379,9 @@ export class Github {
 			comments,
 			checks,
 			diff: patch.diff,
+			stats: pull
+				? { additions: pull.additions, deletions: pull.deletions, changedFiles: pull.changedFiles }
+				: undefined,
 			truncated:
 				patch.truncated ||
 				!!contexts?.pageInfo.hasNextPage ||
