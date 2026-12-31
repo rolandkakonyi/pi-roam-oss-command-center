@@ -17,12 +17,12 @@ export function admitAgent(_params: unknown, principal: PiRoamPrincipal) {
 	return constant(principal.kind === "worker" ? allow({}) : deny("OSS Command Center: session workers only"));
 }
 
-// Called after Dashboard.send succeeds, whether the owner clicked in the dashboard or the request form.
+// Called after the owner’s decision consumes the proposal, even when revalidation or execution fails.
 export async function settleApproval(
 	ctx: Ctx<PiRoamPrincipal>,
 	session: string,
 	proposalId: string,
-	approved: boolean,
+	decision: "approved" | "cancelled" | { error: string },
 ): Promise<void> {
 	if (!session || ctx.principal?.kind !== "person") return;
 	try {
@@ -36,14 +36,20 @@ export async function settleApproval(
 				if (!input || typeof input !== "object" || Array.isArray(input) || input.id !== proposalId) continue;
 				const request = withTicks(await ctx.get(Request, { request: row.request }), "respond");
 				if (!request) return;
-				if (approved) await request.answer({ answer: {} }, ctx);
-				else await request.decline({ why: "Cancelled in OSS Command Center" }, ctx);
+				if (decision === "approved") await request.answer({ answer: {} }, ctx);
+				else {
+					const why =
+						decision === "cancelled"
+							? "Cancelled in OSS Command Center"
+							: `Automatically closed by OSS Command Center: ${decision.error}`;
+					await request.decline({ why: why.slice(0, 4000) }, ctx);
+				}
 				return;
 			}
 			after = page.next;
 		} while (after);
 	} catch (error) {
-		// The operation already ran. Never prompt for a retry of it; an obsolete card can still be dismissed.
+		// The proposal is gone. Never prompt for a retry of the action; the card can still be dismissed.
 		reportError("OSS Command Center: could not settle the proposal card", error);
 	}
 }

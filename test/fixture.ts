@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import type { TestContext } from "node:test";
 
-export function mockDiscovery(t: TestContext) {
+export function mockDiscovery(t: TestContext, issues: object[] = []) {
 	const login = "DashboardTestFixture";
 	const original = childProcess.execFile;
 	t.mock.method(
@@ -33,7 +33,7 @@ export function mockDiscovery(t: TestContext) {
 		isTemplate: false,
 		updatedAt: "2026-03-01T00:00:00Z",
 		repositoryTopics: { nodes: [] },
-		issues: page,
+		issues: { ...page, nodes: issues },
 		pullRequests: page,
 	};
 	const realFetch = fetch;

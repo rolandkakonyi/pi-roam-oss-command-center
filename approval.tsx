@@ -1,6 +1,6 @@
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { Static } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, type RequestFormProps, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, type RequestFormProps, useAction, useHeld, useRequest } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { Dashboard } from "./contract.ts";
 import { currentProposal, type DashboardApproval } from "./requests.ts";
@@ -8,10 +8,17 @@ import type { Command, State } from "./state.ts";
 
 type Props = RequestFormProps<Static<typeof DashboardApproval.input>, Static<typeof DashboardApproval.answer>>;
 
+// Pi's sheet shows the decline status, but the reason is only on the authorized request view.
+function DeclineReason({ request }: Pick<Props, "request">) {
+	const outcome = useRequest(request).view?.outcome;
+	return outcome?.kind === "declined" && outcome.why ? <p>{outcome.why}</p> : null;
+}
+
 export function ApprovalForm(form: Props) {
 	const hold = useHeld(Dashboard, form.canAnswer ? {} : undefined, ["snapshot"]);
 	const action = useAction(hold.kind === "ready" ? hold.held.plain : undefined);
 	const [error, setError] = useState("");
+	if (form.status === "declined" && !form.compact) return <DeclineReason request={form.request} />;
 	if (!form.canAnswer) return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <p>Only the dashboard owner can decide this proposal.</p>;

@@ -140,14 +140,14 @@ it("settles only the matching live owner request, including decisions made outsi
 	await server.host.root(
 		async (ctx) => {
 			const inbox = await ctx.get(RequestInbox, {});
-			await settleApproval(ctx, dashboard, "other", true);
-			await settleApproval(ctx, "other", proposal.id, true);
+			await settleApproval(ctx, dashboard, "other", "approved");
+			await settleApproval(ctx, "other", proposal.id, "approved");
 			assert.equal((await inbox.actionablePage({ limit: 1 }, ctx)).rows[0]?.request, id);
-			await settleApproval(ctx, dashboard, proposal.id, true);
+			await settleApproval(ctx, dashboard, proposal.id, "approved");
 			assert.equal((await inbox.page({ closed: true, limit: 1 }, ctx)).rows[0]?.outcome?.kind, "resolved");
 			const next = { ...proposal, id: "second" };
 			await agentAsks(server.host, ids.session(dashboard), DashboardApproval, { ...input, input: next }, context);
-			await settleApproval(ctx, dashboard, next.id, false);
+			await settleApproval(ctx, dashboard, next.id, "cancelled");
 			assert.equal((await inbox.page({ closed: true, limit: 1 }, ctx)).rows[0]?.outcome?.kind, "declined");
 		},
 		context,

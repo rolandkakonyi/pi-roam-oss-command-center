@@ -9,6 +9,10 @@
 - Set a shared parallel work session limit in Settings and see active and queued work against it in Work.
 - Filter the inbox by author and compare your open issues and PRs with external contributions in Trending. Dependabot updates are counted separately.
 
+### Fixed
+
+- Move failed approvals out of Pi’s **Waiting for me** when the proposal is no longer pending and show the reason in **History**.
+
 ## [0.1.0]
 
 ### Added

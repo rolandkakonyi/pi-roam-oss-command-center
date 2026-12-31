@@ -5,6 +5,7 @@ import {
 	forbidden,
 	method,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	sleep,
 	str,
@@ -28,12 +29,15 @@ const Stored = dashboard.document("portfolio", {
 	initial: () => ({ data: JSON.stringify(empty()) }),
 });
 const Store = dashboard.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		owner: str(),
 		snapshot: str(),
-		execute: method(obj({ input: str(), session: str(), key: str() }), str()),
+		execute: method(
+			obj({ input: str(), session: str(), key: str() }),
+			obj({ response: str(), consumed: opt(obj({ session: str(), id: str() })) }),
+		),
 	},
 });
 type Context = Ctx<PiRoamPrincipal>;
@@ -61,6 +65,7 @@ export default defineFacet((host, facet) => {
 					ctx.abortSignal?.throwIfAborted();
 					const primary = await people.owner({}, ctx);
 					const data = JSON.parse(stored.value.data) as Data;
+					const { proposal, dashboardSession } = data.state;
 					const svc = services(new Sessions(runtime, primary.person));
 					let result: unknown;
 					try {
@@ -74,7 +79,12 @@ export default defineFacet((host, facet) => {
 						await stored.change((d) => {
 							d.data = json;
 						}, ctx);
-					return JSON.stringify(result ?? {});
+					// A failed approval can consume the proposal. Report only this write's transition,
+					// not a later snapshot that may already contain the next proposal.
+					const response = JSON.stringify(result ?? {});
+					return proposal && !data.state.proposal
+						? { response, consumed: { session: dashboardSession, id: proposal.id } }
+						: { response };
 				});
 				tail = step.then(
 					() => {},
@@ -134,20 +144,19 @@ export default defineFacet((host, facet) => {
 				),
 				send: async ({ command: input }, ctx) => {
 					await check(ctx);
-					const response = await store.execute({ input, session: "", key: "" }, ctx);
-					if (!JSON.parse(response).error) {
-						const cmd = parseCommand(input);
-						if (cmd.op === "approve" || cmd.op === "cancel") {
-							const { dashboardSession } = JSON.parse(store.snapshot.value);
-							if (dashboardSession) await settleApproval(ctx, dashboardSession, cmd.id, cmd.op === "approve");
-						}
+					const { response, consumed } = await store.execute({ input, session: "", key: "" }, ctx);
+					if (consumed) {
+						const { error } = JSON.parse(response);
+						const decision =
+							error !== undefined ? { error } : parseCommand(input).op === "approve" ? "approved" : "cancelled";
+						await settleApproval(ctx, consumed.session, consumed.id, decision);
 					}
 					return response;
 				},
 				detail: async ({ key }, ctx) => {
 					await check(ctx);
 					if (!key) throw forbidden("Select an item.");
-					return store.execute({ key, input: "", session: "" }, ctx);
+					return (await store.execute({ key, input: "", session: "" }, ctx)).response;
 				},
 			};
 		},
@@ -162,7 +171,7 @@ export default defineFacet((host, facet) => {
 			const session = principal.session;
 			return {
 				role: self.derive([store.snapshot], ([snapshot]) => roleOf(JSON.parse(snapshot), session)),
-				run: ({ input }, ctx) => store.execute({ session, input, key: "" }, ctx),
+				run: async ({ input }, ctx) => (await store.execute({ session, input, key: "" }, ctx)).response,
 			};
 		},
 		{ admit: admitAgent, untraced: true },
