@@ -1,0 +1,81 @@
+.settings {
+	--gap: var(--semantic-dimension-space-gap-small);
+	--inset: var(--semantic-dimension-space-padding-small);
+	--hairline: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	padding: var(--semantic-dimension-space-padding-medium);
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+.settings,
+.section,
+.card,
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap);
+	min-inline-size: 0;
+}
+.section {
+	padding-block: var(--inset);
+}
+.settings :is(p, h3, pre) {
+	margin: 0;
+}
+.settings :is(p, strong, pre, summary, time) {
+	-webkit-user-select: text;
+	user-select: text;
+}
+.settings p,
+.settings time,
+.row > span {
+	color: var(--semantic-color-text-secondary);
+	line-height: var(--semantic-typography-ui-primary-line-height);
+}
+.settings pre {
+	white-space: pre-wrap;
+}
+.row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--gap);
+}
+.row > :is(h3, strong) {
+	margin-inline-end: auto;
+}
+.row > * {
+	max-inline-size: 100%;
+}
+.limit {
+	inline-size: 6rem;
+}
+.row .term {
+	flex: 1 1 11em;
+	min-inline-size: min(7em, 100%);
+}
+.card {
+	border: var(--hairline);
+	border-radius: var(--semantic-dimension-radius-medium);
+	padding: var(--inset);
+}
+.group {
+	flex: 1 1 auto;
+	align-items: flex-start;
+	border-inline-start: var(--hairline);
+	padding-inline-start: var(--inset);
+}
+.fold {
+	border-block-start: var(--hairline);
+}
+.fold > summary {
+	padding-block: var(--inset);
+	cursor: pointer;
+}
+.fold > :not(summary) {
+	margin-block-end: var(--gap);
+}
+.settings :focus-visible {
+	outline-color: var(--semantic-color-focus-halo);
+}

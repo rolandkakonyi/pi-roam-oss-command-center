@@ -1,0 +1,72 @@
+.changes {
+	display: contents;
+}
+section.pane {
+	display: flex;
+	flex-direction: column;
+	padding-block: var(--xs) 0;
+	overflow: hidden;
+}
+section.pane > :first-child {
+	margin-block-end: var(--sm);
+}
+.pane > :first-child > a {
+	min-block-size: 44px;
+}
+.pane .content {
+	flex: 1;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding-block-end: var(--gap);
+	gap: var(--sm);
+}
+.pane .content > * {
+	flex: none;
+}
+.pane .changes {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--gap);
+}
+.pane .changes:has(details[open]) {
+	display: block;
+}
+.pane details {
+	padding-block: 0;
+}
+.pane details > summary {
+	min-block-size: 44px;
+	padding-block: var(--sm);
+	align-content: center;
+}
+.pane details > label {
+	min-block-size: 44px;
+}
+.dock {
+	display: flex;
+	flex-direction: column;
+	gap: var(--sm);
+	border-block-start: var(--line);
+	padding-block: var(--sm) calc(var(--sm) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+	max-block-size: 70%;
+}
+.panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--sm);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.panel:empty {
+	display: none;
+}
+.bar {
+	display: flex;
+	gap: var(--sm);
+}
+.bar > button {
+	flex: 1 0 auto;
+}
+.bar > button[aria-expanded="true"] {
+	background: var(--wash);
+}

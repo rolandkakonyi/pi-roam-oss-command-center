@@ -1,0 +1,50 @@
+name: Publish to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact package version to publish (without v)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'rolandkakonyi/pi-roam-oss-command-center' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - run: node --version && npm --version
+      - name: Verify the package and plugin versions
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const pkg = require('./package.json');
+          assert.equal(pkg.name, 'pi-roam-oss-command-center');
+          assert.equal(pkg.repository.url, `git+https://github.com/${process.env.GITHUB_REPOSITORY}.git`);
+          assert.equal(pkg.version, process.env.RELEASE_VERSION);
+          assert.equal(require('./plugin.json').version, pkg.version);
+          NODE
+      - name: Publish with npm trusted publishing
+        env:
+          DIST_TAG: ${{ contains(inputs.version, '-') && 'next' || 'latest' }}
+        run: npm publish --access public --registry=https://registry.npmjs.org --ignore-scripts --provenance --tag "$DIST_TAG"
