@@ -603,7 +603,7 @@ function Repositories({ state, filter, go, repos }: AreaProps) {
 	);
 }
 
-function Work({ state, filter, go, openSession }: AreaProps) {
+function Work({ state, filter, go, openSession, send, busy }: AreaProps) {
 	const { used, limit } = sessionCapacity(state);
 	const byKey = new Map(state.items.map((item) => [item.key, item]));
 	const repoNames = new Map(state.repos.map((repo) => [repo.id, repoName(repo)]));
@@ -620,8 +620,19 @@ function Work({ state, filter, go, openSession }: AreaProps) {
 	});
 	return (
 		<div className={styles.scroll}>
-			<div className={styles.meta}>
-				{used} active · Limit {limit} · {state.queue.length} queued
+			<div className={styles.actions}>
+				<span className={styles.meta}>
+					{used} active · Limit {limit} · {state.queue.length} queued
+				</span>
+				{!!state.jobs.length && (
+					<Button
+						hierarchy="secondary"
+						disabled={busy || !!state.proposal || state.suspended}
+						onClick={() => send({ op: "reviewWorktrees" })}
+					>
+						Review unused worktrees
+					</Button>
+				)}
 			</div>
 			{!jobs.length && (
 				<Blank title={filter ? "No matches" : "No work sessions yet"}>

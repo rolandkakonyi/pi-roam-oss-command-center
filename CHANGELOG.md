@@ -4,6 +4,7 @@
 
 ### Added
 
+- Review unused worktrees in Work and confirm removal of eligible archived checkouts without deleting branches or sessions.
 - Filter and select inbox items on phones, read discussions above the action bar and keep unsent replies while navigating.
 - Review proposals in one sheet with action-specific confirmations and see the destination in Pi’s Inbox.
 - Refresh individual issue and PR details on open and show a read-only status for closed or merged items.

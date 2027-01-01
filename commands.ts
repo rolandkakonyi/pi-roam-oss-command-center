@@ -36,6 +36,7 @@ const mutation = union([
 ]);
 const command = union([
 	obj({ op: lit("refresh") }),
+	obj({ op: lit("reviewWorktrees") }),
 	obj({ op: lit("connect"), login: opt(login) }),
 	obj({ op: lit("session") }),
 	obj({ op: lit("sessionLimit"), limit: int({ min: 1, max: maxSessionLimit }) }),

@@ -3,9 +3,11 @@ import type { Item, Repo } from "./model.ts";
 import { inclusion, initialRules, propose, repoName } from "./rules.ts";
 import { active, type Command, type Proposal, type State, sessionCapacity } from "./state.ts";
 import { workPlan } from "./triage.ts";
-import { dependencyGroup } from "./work.ts";
+import { dependencyGroup, type ReviewedTree } from "./work.ts";
 
-export type Proposed = Extract<Command, { op: "rules" | "sessionLimit" | "batch" | "work" | "publish" | "snooze" }>;
+export type Proposed =
+	| { op: "removeWorktrees"; trees: ReviewedTree[]; skipped: string[] }
+	| Extract<Command, { op: "rules" | "sessionLimit" | "batch" | "work" | "publish" | "snooze" }>;
 export type Data = {
 	state: State;
 	pending?: { command: Proposed; binding: string };
@@ -85,6 +87,21 @@ export function describe(state: State, command: Proposed, now: string) {
 	let title: string, summary: string;
 	let review: NonNullable<Proposal["review"]>;
 	switch (command.op) {
+		case "removeWorktrees": {
+			const count = command.trees.length;
+			title = "Remove archived worktrees?";
+			review = { open: "Review unused worktrees", confirm: `Remove ${count} worktree${count === 1 ? "" : "s"}` };
+			summary = [
+				"Delete these local checkouts and their Work entries. Branches and archived sessions stay. To resume, recreate the checkout or start fresh.",
+				...command.trees.map(
+					(t) =>
+						`${t.folder}\n${t.branch} · ${t.head}${t.dependencies ? "\nAlso delete all of node_modules/" : ""}`,
+				),
+				...command.skipped.map((message) => `Keep: ${message}`),
+			].join("\n\n");
+			refs.push(JSON.stringify(command.trees));
+			break;
+		}
 		case "sessionLimit": {
 			const { limit } = sessionCapacity(state);
 			if (limit === command.limit) throw new Error("The session limit is already set to this value.");

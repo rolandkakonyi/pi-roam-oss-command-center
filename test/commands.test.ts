@@ -16,6 +16,7 @@ function rejected(...examples: unknown[]) {
 test("accepted commands preserve the selected items, options and exact public reply", () => {
 	const commands: Command[] = [
 		{ op: "refresh" },
+		{ op: "reviewWorktrees" },
 		{ op: "connect" },
 		{ op: "connect", login: "A-test2" },
 		{ op: "session" },
@@ -49,6 +50,8 @@ test("rejects malformed or unknown commands and fields, including nested fields"
 		false,
 		{},
 		{ op: "delete" },
+		{ op: "removeWorktrees", trees: [] },
+		{ op: "reviewWorktrees", folder: "/other" },
 		{ op: "session", id: "other" },
 		...[0, -1, 1.5, 17, "3", null].map((limit) => ({ op: "sessionLimit", limit })),
 		{ op: "rules" },

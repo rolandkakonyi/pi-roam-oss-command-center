@@ -45,6 +45,7 @@ export type State = {
 };
 export type Command =
 	| { op: "refresh" }
+	| { op: "reviewWorktrees" }
 	| { op: "connect"; login?: string }
 	| { op: "session" }
 	| { op: "sessionLimit"; limit: number }

@@ -447,6 +447,8 @@ it("proposes a parallel limit in Settings and shows capacity on Work and blocked
 	assert.equal((screen.getByRole("button", { name: "Investigate" }) as HTMLButtonElement).disabled, true);
 	await user.click(screen.getByRole("button", { name: "Work" }));
 	await screen.findByText("1 active · Limit 1 · 0 queued");
+	await user.click(screen.getByRole("button", { name: "Review unused worktrees" }));
+	assert.deepEqual(commands.at(-1), { op: "reviewWorktrees" });
 	await user.click(screen.getByRole("button", { name: "Settings" }));
 	const limit = await screen.findByRole("combobox", { name: "Parallel work sessions" });
 	assert.equal(limit.textContent, "1");

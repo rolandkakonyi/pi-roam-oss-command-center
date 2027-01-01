@@ -1,5 +1,5 @@
 import { realpath } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, sep } from "node:path";
 import {
 	agentTool,
 	type Ctx,
@@ -12,6 +12,7 @@ import {
 	RolePlaces,
 	sessionOf,
 	ThingsList,
+	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -70,17 +71,21 @@ async function workSession(job: Job, ctx: ServerContext) {
 // The owner can move an existing conversation from Coding. Do not send work to a different checkout.
 async function resume(job: Job, machine: MachineId, folder: string, ctx: ServerContext) {
 	const workspace = await workSession(job, ctx);
+	const agent = await sessionAgent(workspace, ctx);
+	const current = agent.location.value;
+	if (current?.machine !== machine || current.folder !== folder)
+		throw new Error("The session moved away from its worktree. Restore its location or start a fresh session.");
+	return workspace;
+}
+
+async function sessionAgent(workspace: WorkspaceId, ctx: ServerContext) {
 	const list = await ctx.get(ThingsList, { workspace, kind: AgentKind.name, from: "" });
 	const watch = await list.list.watch(ctx);
 	const row = watch.value.rows.find((row) => row.from === null);
 	await watch.stop();
 	const thing = row && idOf(AgentKind, row);
 	if (!thing) throw new Error("This work session no longer has an agent.");
-	const agent = await ctx.get(AgentKind.contract, { workspace, thing });
-	const current = agent.location.value;
-	if (current?.machine !== machine || current.folder !== folder)
-		throw new Error("The session moved away from its worktree. Restore its location or start a fresh session.");
-	return workspace;
+	return ctx.get(AgentKind.contract, { workspace, thing });
 }
 
 // These IDs come from the dashboard's account-local store, never from a client-supplied session target.
@@ -252,6 +257,43 @@ export class Sessions {
 				}),
 			ctx,
 		);
+	}
+
+	// A missing session or a failed job isn't evidence of archival. A different live
+	// session (including a conversation override) may still use the same checkout.
+	async unused(jobs: readonly Job[], ctx: ServerContext): Promise<Job[]> {
+		return this.runtime.value.host.root(async (root) => {
+			const things = await root.get(Things, {});
+			const states = await things.archivedOf({ workspaces: jobs.map((j) => j.session as WorkspaceId) }, root);
+			const archived = jobs.filter((j) => states.some((s) => s.workspace === j.session && s.archived));
+			if (!archived.length) return [];
+			const device = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value;
+			if (!device) throw new Error("No local Pi machine is available.");
+			const live = await this.asOwner(root, async (owner) => {
+				const places = await owner.get(RolePlaces, {
+					under: PI_WORKSPACE,
+					kind: SessionWorkspace.name,
+					containers: false,
+					makes: "",
+					activity: false,
+				});
+				const watch = await places.list.watch(owner);
+				const rows = watch.value.rows;
+				await watch.stop();
+				return rows;
+			});
+			const folders: string[] = [];
+			for (const { workspace } of live) {
+				const agent = await sessionAgent(workspace, root);
+				const settings = await until(agent.settings, () => true, root);
+				for (const location of [agent.location.value, ...settings.rows.map((row) => row.location)]) {
+					if (location?.machine === device) folders.push(location.folder);
+				}
+			}
+			return archived.filter(
+				(job) => !folders.some((path) => path === job.folder || path.startsWith(job.folder + sep)),
+			);
+		}, ctx);
 	}
 
 	async statuses(jobs: readonly Job[], ctx: ServerContext): Promise<Record<string, Job["status"]>> {

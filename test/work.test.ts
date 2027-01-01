@@ -4,8 +4,14 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { BACKGROUND_CONTEXT as context, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { ids, owner, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { command, services } from "../engine.ts";
 import type { Item, Job, Repo } from "../model.ts";
-import { dependencyGroup, prepareWork, workPrompt } from "../work.ts";
+import { empty } from "../operations.ts";
+import { Sessions } from "../sessions.ts";
+import { dependencyGroup, inspectTree, prepareWork, workPrompt } from "../work.ts";
 
 const repo: Repo = {
 	id: "123",
@@ -152,8 +158,111 @@ test("rollback removes only an unchanged fresh checkout and retains its local br
 
 	const changed = await prepareWork(repo, pr, "alice");
 	await writeFile(join(changed.folder, "progress"), "draft");
-	await assert.rejects(changed.rollback!(), /changed/);
+	await assert.rejects(changed.rollback!(), /Local changes/);
 	assert.equal(await readFile(join(changed.folder, "progress"), "utf8"), "draft");
+});
+
+test("archive review binds the checkout, checks restoration and needs a fresh owner decision", async (t) => {
+	const { git, checkout, pr } = await fixture(t);
+	const root = checkout("widget");
+	const { folder } = await prepareWork(repo, pr, "alice");
+	const branch = git(folder, "branch", "--show-current");
+	const server = await testServer({}, context);
+	t.after(() => server.close(context));
+	const person = await owner(server, context);
+	const sessions = new Sessions({ value: server }, person.person);
+	await server.host.root(async (ctx) => {
+		const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+		const session = await sessions.dashboard(undefined, ctx);
+		const home = await ctx.get(Workspace, { workspace: pi });
+		const archive = (archived: boolean) =>
+			withTicks(home, "move")!.archiveWorkspace({ workspace: ids.workspace(session), archived }, ctx);
+		const data = empty();
+		const job: Job = {
+			folder,
+			session,
+			project: pi,
+			key: pr.key,
+			head: pr.head,
+			task: pr,
+			action: "review",
+			status: "idle",
+			updatedAt: "",
+		};
+		Object.assign(data.state, { login: "alice", repos: [repo], jobs: [job] });
+		const svc = services(sessions);
+		const review = () => command(data, { op: "reviewWorktrees" }, svc, ctx);
+		const approve = () => command(data, { op: "approve", id: data.state.proposal!.id }, svc, ctx);
+		await assert.rejects(review(), /No unused/);
+		await archive(true);
+		await review();
+		assert.ok(data.state.proposal!.summary.includes(folder));
+		await archive(false);
+		await assert.rejects(approve(), /ownership changed/);
+		await archive(true);
+		await review();
+		await writeFile(join(folder, "untracked"), "draft");
+		await assert.rejects(approve(), /Local changes/);
+		assert.equal(await readFile(join(folder, "untracked"), "utf8"), "draft");
+		await rm(join(folder, "untracked"));
+		await review();
+		git(folder, "switch", "-q", "-c", "feature/other");
+		await assert.rejects(approve(), /Worktree changed/);
+		git(folder, "switch", "-q", branch);
+		await writeFile(join(root, ".git", "info", "exclude"), "node_modules/\n");
+		await mkdir(join(folder, "node_modules"));
+		await writeFile(join(folder, "node_modules", ".package-lock.json"), "{}");
+		await review();
+		assert.match(data.state.proposal!.summary, /node_modules/);
+		await command(data, { op: "cancel", id: data.state.proposal!.id }, svc, ctx);
+		assert.equal(await realpath(folder), folder);
+		await review();
+		assert.deepEqual(await approve(), { applied: true, removed: 1 });
+		assert.equal(git(root, "rev-parse", branch), pr.head);
+		assert.equal(data.state.jobs.length, 0);
+		await assert.rejects(realpath(folder), { code: "ENOENT" });
+	}, context);
+});
+
+test("review rejects locked, detached, unmanaged and ignored checkouts", async (t) => {
+	const { git, checkout, pr } = await fixture(t);
+	const root = checkout("widget");
+	const { folder } = await prepareWork(repo, pr, "alice");
+	const job: Job = {
+		folder,
+		session: "s",
+		project: "p",
+		key: pr.key,
+		head: pr.head,
+		task: pr,
+		action: "review",
+		status: "idle",
+		updatedAt: "",
+	};
+	const check = () => inspectTree("alice", repo, job);
+	await assert.rejects(inspectTree("alice", repo, { ...job, folder: root }), /managed/);
+	git(root, "worktree", "lock", folder);
+	await assert.rejects(check(), /locked/);
+	git(root, "worktree", "unlock", folder);
+	git(
+		folder,
+		"-c",
+		"user.name=Test",
+		"-c",
+		"user.email=test@example.com",
+		"commit",
+		"-q",
+		"--allow-empty",
+		"-m",
+		"unfinished",
+	);
+	git(folder, "reset", "--soft", "HEAD^");
+	await assert.rejects(check(), /recovery/);
+	await writeFile(join(root, ".git", "info", "exclude"), "output\n");
+	await writeFile(join(folder, "output"), "important");
+	await assert.rejects(check(), /ignored/);
+	git(folder, "switch", "-q", "--detach");
+	await assert.rejects(check(), /branch/);
 });
 
 test("a changed pull request never creates a worktree or branch", async (t) => {

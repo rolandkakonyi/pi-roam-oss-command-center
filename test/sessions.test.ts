@@ -133,6 +133,12 @@ it("runs and resumes work in isolated sessions under the same checkout and repor
 		assert.notEqual(second.session, first.session);
 		await agentAsks(server.host, session, Question, { input: { question: "Continue?" }, why: "Review" }, context);
 		assert.equal((await sessions.statuses([job], ctx))[first.session], "needs-you");
+		assert.deepEqual(await sessions.unused([job], ctx), []);
+		await withTicks(projectView, "move")!.archiveWorkspace({ workspace: session, archived: true }, ctx);
+		assert.deepEqual(await sessions.unused([job], ctx), [job]);
+		assert.deepEqual(await sessions.unused([{ ...job, folder: another }], ctx), []);
+		await withTicks(projectView, "move")!.archiveWorkspace({ workspace: session, archived: false }, ctx);
+		assert.deepEqual(await sessions.unused([job], ctx), []);
 		await withTicks(view, "share")!.setPrivate({ private: false }, ctx);
 		await assert.rejects(sessions.latest(job, ctx), /private work session/);
 	}, context);

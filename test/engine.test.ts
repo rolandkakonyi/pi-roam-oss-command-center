@@ -82,6 +82,7 @@ function fixture(items: Item[]) {
 		github: () => github,
 		prepare: async () => ({ folder: "/tree", checkout: "/repo" }),
 		sessions: {
+			unused: async () => [],
 			latest: async () => "Checked",
 			statuses: async (jobs) => Object.fromEntries(jobs.map((j) => [j.session, j.status])),
 			dashboard: async () => "desk",
@@ -356,6 +357,11 @@ it("shares research within approved batches, uses independent sessions and enfor
 	assert.equal(launches.length, 4);
 	assert.match(data.state.alerts[0].text, /head changed/);
 });
+it("keeps local worktree cleanup off the assistant command surface", async () => {
+	const { agent } = fixture([]);
+	await assert.rejects(agent("desk", { op: "act", command: JSON.stringify({ op: "reviewWorktrees" }) }), /maintainer/);
+});
+
 it("rolls back failed batch launches but keeps a created session when delivery fails", async () => {
 	const items = [pr(1), pr(2), pr(3)];
 	const { data, send, approve, svc } = fixture(items);

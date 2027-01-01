@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, realpath, stat } from "node:fs/promises";
 import { devNull, homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { Item, Job, Repo, WorkAction } from "./model.ts";
 
@@ -98,6 +98,86 @@ function findCheckout(slug: string, managed: string) {
 	return result;
 }
 
+type Checkout = {
+	folder: string;
+	checkout: string;
+	branch: string;
+	head: string;
+	dependencies: boolean;
+};
+
+export type ReviewedTree = Checkout & { session: string };
+
+function accountHome(login: string) {
+	return join(homedir(), ".local", "share", "pi-roam-oss-command-center", login.toLowerCase());
+}
+
+// Git normally deletes ignored files too. Only an explicit owner review
+// can authorize removal of installed dependencies, never launch rollback.
+export async function inspectTree(login: string, repo: Repo, job: Pick<Job, "key" | "folder">): Promise<Checkout> {
+	const { folder } = job;
+	const slug = `${repo.owner}/${repo.name}`.toLowerCase();
+	const managed = await realpath(join(accountHome(login), "worktrees"));
+	const [repoId, number] = job.key.split("#");
+	if (
+		repo.id !== repoId ||
+		!/^[\w-]+\/[\w.-]+$/.test(slug) ||
+		/^\.+$/.test(repo.name) ||
+		dirname(folder) !== join(managed, slug) ||
+		(await realpath(folder)) !== folder ||
+		!/^oss-\d+-[0-9a-f]{8}$/.test(basename(folder)) ||
+		basename(folder).split("-")[1] !== number
+	)
+		throw new Error("Not the recorded managed worktree.");
+	const checkout = await checkoutRoot(folder, slug);
+	if (checkout === folder) throw new Error("Primary checkout.");
+	const registration = (await git(checkout, "worktree", "list", "--porcelain", "-z"))
+		.split("\0\0")
+		.find((row) => row.startsWith(`worktree ${folder}\0`));
+	if (!registration || registration.includes("\0locked") || registration.includes("\0prunable"))
+		throw new Error("Missing or locked worktree.");
+	const branch = await git(folder, "branch", "--show-current");
+	const head = await git(folder, "rev-parse", "HEAD");
+	if (!branch || !registration.split("\0").includes(`branch refs/heads/${branch}`))
+		throw new Error("No retained branch.");
+	const status = await git(
+		folder,
+		"status",
+		"--porcelain",
+		"--untracked-files=normal",
+		"--ignored=matching",
+		"--ignore-submodules=none",
+		"-z",
+	);
+	const dependencies = status === "!! node_modules/\0";
+	if (status && !dependencies) throw new Error("Local changes, untracked or ignored files.");
+	if (dependencies && !(await stat(join(folder, "node_modules", ".package-lock.json"))).isFile())
+		throw new Error("Unrecognized dependencies.");
+	if ((await git(folder, "ls-files", "-v", "-z")).split("\0").some((row) => row && !row.startsWith("H ")))
+		throw new Error("Index flags may hide changes.");
+	const dir = await git(folder, "rev-parse", "--absolute-git-dir");
+	const files = await readdir(dir);
+	// The branch survives removal; the checkout's HEAD reflog and ORIG_HEAD do not.
+	const history = (await git(folder, "reflog", "show", "--format=%H", "HEAD")).split("\n").filter(Boolean);
+	if (files.includes("ORIG_HEAD")) history.push("ORIG_HEAD");
+	if (
+		files.some((file) =>
+			/^(rebase-apply|rebase-merge|sequencer|BISECT_START|MERGE_AUTOSTASH|(?:MERGE|REVERT|CHERRY_PICK)_HEAD)$/.test(
+				file,
+			),
+		) ||
+		(await git(folder, "for-each-ref", "--count=1", "refs/worktree", "refs/bisect", "refs/rewritten")) ||
+		(history.length &&
+			(await git(folder, "rev-list", "--max-count=1", "--single-worktree", ...new Set(history), "--not", "--all")))
+	)
+		throw new Error("Git operation or recovery history needs review.");
+	return { folder, checkout, branch, head, dependencies };
+}
+
+export async function removeTree(tree: Checkout) {
+	await git(tree.checkout, "worktree", "remove", "--", tree.folder);
+}
+
 export async function prepareWork(
 	repo: Repo,
 	item: Item,
@@ -118,7 +198,7 @@ export async function prepareWork(
 	if (item.kind === "pr" && !/^[a-f0-9]{40}$/.test(item.head))
 		throw new Error("Refresh the pull request to get its head SHA.");
 	const slug = `${repo.owner}/${repo.name}`.toLowerCase();
-	const home = join(homedir(), ".local", "share", "pi-roam-oss-command-center", login.toLowerCase());
+	const home = accountHome(login);
 	const worktrees = join(home, "worktrees", slug);
 	if (checkout && !isAbsolute(checkout)) throw new Error("Specify an absolute checkout path.");
 	if (existing) {
@@ -162,14 +242,10 @@ export async function prepareWork(
 			folder: target,
 			checkout: root,
 			async rollback() {
-				if (
-					(await checkoutRoot(target, slug)) !== root ||
-					(await git(target, "branch", "--show-current")) !== branch ||
-					(await git(target, "rev-parse", "HEAD")) !== head ||
-					(await git(target, "status", "--porcelain", "--ignored", "--ignore-submodules=none"))
-				)
+				const tree = await inspectTree(login, repo, { key: item.key, folder: target });
+				if (tree.checkout !== root || tree.branch !== branch || tree.head !== head || tree.dependencies)
 					throw new Error("Checkout changed during launch.");
-				await git(root, "worktree", "remove", "--", target);
+				await removeTree(tree);
 			},
 		};
 	} finally {

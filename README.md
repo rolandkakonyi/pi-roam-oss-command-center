@@ -60,6 +60,10 @@ Pi labels automatic closures **You declined**. Open the request in **History** t
 
 If a new session cannot be created, the dashboard removes its unchanged checkout and keeps the branch. A changed checkout stays on disk with its path in the error. A failed first message leaves the created session in Work. Resuming a session never rolls back its checkout.
 
+**Work → Review unused worktrees** lists managed checkouts of archived sessions. Only the owner can start this review and confirm removal. Check the paths, branches and revisions before approving the batch. A listed `node_modules/` is removed in full. Other ignored files, local changes, detached or locked worktrees, recovery history and folders used by live Pi sessions block cleanup. The dashboard rechecks eligibility at approval and stops on a change or error.
+
+Archiving alone deletes nothing. Cleanup removes the listed checkouts and their Work entries, not branches or archived sessions. To resume an archived session after cleanup, recreate its checkout at the original path or start a fresh session. Unrecorded directories are never cleanup targets.
+
 **Settings → Parallel work sessions** sets a shared limit across repositories (1–16, default 3). Choose a value and approve the change. Running sessions and those awaiting input count toward the limit; the dashboard assistant does not. Lowering it never interrupts existing work. At capacity, retry individual launches when a slot opens. Approved Dependabot reviews wait in the queue and start automatically as slots become available. This setting stays on this Pi and is not included in repository rule exports.
 
 **Dependabot** reviews require approval for the listed PRs and revisions. Each session validates its own PR. Matching single-package version changes can share upstream research; ambiguous updates are reviewed separately. Merging always requires a separate approval per PR.
