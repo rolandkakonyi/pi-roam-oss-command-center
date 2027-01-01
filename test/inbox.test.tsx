@@ -524,6 +524,22 @@ it("filters by author and repository, removes chips and selects rows explicitly 
 	assert.ok(commands.every((c) => c.op === "navigate"));
 });
 
+it("uses the theme’s selection color for the inbox stripe, independently of information colors", async () => {
+	const { user, screen } = await render(dashboard(), true);
+	await user.click(await screen.findByRole("button", { name: "Select" }));
+	const title = screen.getByText(issue.title);
+	const row = title.closest<HTMLElement>("[data-picked]");
+	assert.ok(row);
+	const selected = "rgb(102, 51, 153)";
+	row.style.setProperty("--semantic-color-background-fill-selected", selected);
+	row.style.setProperty("--semantic-color-border-information", "teal");
+	await user.click(title);
+	await screen.findByText("1 selected");
+	assert.ok(getComputedStyle(row).boxShadow.includes(selected));
+	await user.click(title);
+	await waitFor(() => assert.equal(getComputedStyle(row).boxShadow, "none"));
+});
+
 it("switches between detail and assistant on phones without losing the selected issue", async () => {
 	const { screen, user, commands } = await render(dashboard(), true);
 	await user.click(await screen.findByText(issue.title));

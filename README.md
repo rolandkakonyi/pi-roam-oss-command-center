@@ -32,6 +32,8 @@ The inbox distinguishes attention, agent activity, waiting, merge readiness, sno
 
 **Mine** means you opened the issue or PR with the pinned GitHub account, even in a shared repository. **External** means someone else opened it, even in your own repository. Dependabot is counted separately. Filter the inbox by author or select a group in **Trending** to see its open issues and PRs. These are current counts, not seven-day changes.
 
+Selected rows use the active Pi Roam theme’s selection color for both the stripe and the lighter background. The stripe marks selection, not issue or PR status.
+
 On phones, use **Filters** to narrow the list by author or repository. Tap a filter chip to remove it. Choose **Select** to pick multiple items instead of opening them. Inside an item, use the bottom bar to **Investigate** an issue, **Review** a PR or **Reply**. **More** contains session options, snooze and other actions. The assistant’s **…** menu lets you start a new session or open it in Coding.
 
 Opening an item refreshes its GitHub details without waiting for the next inbox sync. The pane shows the latest revision, or a read-only status if the item was merged or closed. A new revision does not inherit approval to run work or publish a reply. If the discussion changes while you’re writing, review the updated conversation before posting.

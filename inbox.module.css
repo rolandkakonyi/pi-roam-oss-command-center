@@ -297,7 +297,7 @@
 }
 .row[data-picked="true"] {
 	background: color-mix(in srgb, var(--semantic-color-background-fill-selected) 18%, transparent);
-	box-shadow: inset 3px 0 var(--semantic-color-border-information);
+	box-shadow: inset 3px 0 var(--semantic-color-background-fill-selected);
 }
 .story {
 	display: flex;

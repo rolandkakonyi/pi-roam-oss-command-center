@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- Use the theme’s selection color rather than its information color for the selected inbox row stripe.
 - Clear leftover OSS Command Center approvals from the current assistant session, including late arrivals, without repeating the action.
 - Move failed approvals out of Pi’s **Waiting for me** when the proposal is no longer pending and show the reason in **History**.
 
