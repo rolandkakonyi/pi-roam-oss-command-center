@@ -50,7 +50,9 @@ Unsent replies stay in memory per item while you navigate within the dashboard, 
 
 Assistant proposals appear in the conversation and Pi’s **Waiting for me**. Proposals you start from the dashboard open directly without a separate Inbox request. Use **Review** to reopen a pending decision. Check the account, destination and action before confirming. Back or **Close** leaves the proposal pending; **Cancel proposal** rejects it without erasing your draft.
 
-If an approval fails and the proposal is no longer pending, OSS Command Center closes the matching Pi Inbox request. Pi labels it **You declined**. Open the request in **History** to see why it closed automatically. If the proposal is still pending, its request stays in **Waiting for me**.
+If an approval fails and the proposal is no longer pending, OSS Command Center closes the matching Pi Inbox request. It also checks for leftover requests from the current assistant session on the server’s first monitoring pass and after Inbox or proposal changes, even when the dashboard is closed. It never retries the underlying action. Pending proposals stay in **Waiting for me**.
+
+Pi labels automatic closures **You declined**. Open the request in **History** to see the reason. If the card outlasted the proposal, check GitHub or the dashboard for the actual outcome: a closed card alone doesn’t tell you whether the action succeeded.
 
 **Work** links to dedicated Pi Roam sessions. A task normally resumes its session if the revision is unchanged. Choose a fresh session to start over. The dashboard verifies the GitHub remote, looks for a primary checkout directly under `~/Developer`, or accepts an explicit checkout path. If multiple checkouts match, select one. Otherwise, it clones over public HTTPS. Managed clones and isolated worktrees live under `~/.local/share/pi-roam-oss-command-center/<login>/`. Projects are matched by checkout, not display name. Open the work session in Coding for local changes and the native diff view.
 

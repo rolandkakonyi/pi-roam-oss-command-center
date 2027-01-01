@@ -28,8 +28,10 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { AgentKind, ANSWER_ENTRIES_MAX, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { reconcileApprovals } from "./agent-access.ts";
 import type { Job } from "./model.ts";
 import { dashboard } from "./plugin.ts";
+import type { State } from "./state.ts";
 
 type ServerContext = Ctx<PiRoamPrincipal>;
 type Runtime = { readonly value: Pick<ServerRuntime, "host"> };
@@ -84,16 +86,17 @@ async function resume(job: Job, machine: MachineId, folder: string, ctx: ServerC
 export class Sessions {
 	private readonly runtime: Runtime;
 	private readonly owner: PersonId;
+	private checkedApprovals?: string;
 	constructor(runtime: Runtime, owner: PersonId) {
 		this.runtime = runtime;
 		this.owner = owner;
 	}
 
 	// RolePlaces and RequestInbox are person-scoped, even when called from a server timer.
-	private async asOwner<T>(root: ServerContext, read: (ctx: ServerContext) => Promise<T>): Promise<T> {
+	private async asOwner<T>(root: ServerContext, run: (ctx: ServerContext) => Promise<T>): Promise<T> {
 		const owner = await (await root.get(People, {})).owner({}, root);
 		if (owner.person !== this.owner) throw new Error("Dashboard owner changed.");
-		return this.runtime.value.host.root(read, root, { principal: { kind: "person", ...owner } });
+		return this.runtime.value.host.root(run, root, { principal: { kind: "person", ...owner } });
 	}
 
 	// A project name is not an identity. Reuse only a project with the verified checkout on this device.
@@ -229,6 +232,24 @@ export class Sessions {
 				return "";
 			return answer?.text ?? "";
 		}, ctx);
+	}
+
+	async reconcileApprovals(
+		{ dashboardSession, proposal }: Pick<State, "dashboardSession" | "proposal">,
+		unchanged: () => boolean,
+		ctx: ServerContext,
+	) {
+		return this.runtime.value.host.root(
+			(root) =>
+				this.asOwner(root, async (owner) => {
+					const inbox = await owner.get(RequestInbox, {});
+					const key = JSON.stringify([dashboardSession, proposal?.id, inbox.revision.value]);
+					if (key === this.checkedApprovals) return;
+					await reconcileApprovals(owner, dashboardSession, (id) => id !== proposal?.id && unchanged());
+					if (unchanged()) this.checkedApprovals = key;
+				}),
+			ctx,
+		);
 	}
 
 	async statuses(jobs: readonly Job[], ctx: ServerContext): Promise<Record<string, Job["status"]>> {

@@ -7,6 +7,7 @@ import {
 	obj,
 	opt,
 	type PiRoamPrincipal,
+	reportError,
 	sleep,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -45,6 +46,8 @@ const period = 15 * 60 * 1000;
 
 export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [DashboardApproval]);
+	// Let owner decisions settle their exact outcome before the monitor closes leftover cards.
+	let sending = 0;
 	host.serve(
 		Store,
 		(_params, self) => {
@@ -93,9 +96,21 @@ export default defineFacet((host, facet) => {
 				return step;
 			}
 			self.onLive(async (ctx) => {
-				owner.set((await people.owner({}, ctx)).person);
+				const primary = await people.owner({}, ctx);
+				owner.set(primary.person);
+				const sessions = new Sessions(runtime, primary.person);
 				for (;;) {
-					const state = JSON.parse(snapshot.value) as Data["state"];
+					const saved = snapshot.value;
+					let state = JSON.parse(saved) as Data["state"];
+					if (state.dashboardSession && !sending) {
+						try {
+							await sessions.reconcileApprovals(state, () => !sending && snapshot.value === saved, ctx);
+						} catch (e) {
+							ctx.abortSignal?.throwIfAborted();
+							reportError("OSS Command Center: could not reconcile approval cards", e);
+						}
+						if (snapshot.value !== saved) state = JSON.parse(snapshot.value) as Data["state"];
+					}
 					const recent = Math.max(Date.parse(state.lastSync) || 0, lastAttempt);
 					const due = !!state.login && !state.suspended && Date.now() - recent >= period;
 					if (due || state.jobs.length || state.queue.length) {
@@ -144,14 +159,23 @@ export default defineFacet((host, facet) => {
 				),
 				send: async ({ command: input }, ctx) => {
 					await check(ctx);
-					const { response, consumed } = await store.execute({ input, session: "", key: "" }, ctx);
-					if (consumed) {
-						const { error } = JSON.parse(response);
-						const decision =
-							error !== undefined ? { error } : parseCommand(input).op === "approve" ? "approved" : "cancelled";
-						await settleApproval(ctx, consumed.session, consumed.id, decision);
+					sending++;
+					try {
+						const { response, consumed } = await store.execute({ input, session: "", key: "" }, ctx);
+						if (consumed) {
+							const { error } = JSON.parse(response);
+							const decision =
+								error !== undefined
+									? { error }
+									: parseCommand(input).op === "approve"
+										? "approved"
+										: "cancelled";
+							await settleApproval(ctx, consumed.session, consumed.id, decision);
+						}
+						return response;
+					} finally {
+						sending--;
 					}
-					return response;
 				},
 				detail: async ({ key }, ctx) => {
 					await check(ctx);
