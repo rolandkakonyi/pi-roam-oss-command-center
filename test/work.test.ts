@@ -133,10 +133,27 @@ test("isolated checkout uses the approved pull ref, preserves local state and re
 		status: "idle",
 	};
 	await writeFile(join(result.folder, "progress"), "draft");
-	assert.deepEqual(await prepareWork(repo, pr, "alice", existing), result);
+	assert.deepEqual(await prepareWork(repo, pr, "alice", existing), { folder: result.folder, checkout: root });
 	assert.equal(await readFile(join(result.folder, "progress"), "utf8"), "draft");
 	await assert.rejects(prepareWork(repo, { ...pr, head: main }, "alice", existing), /head changed/);
 	await assert.rejects(prepareWork(repo, pr, "alice", { ...existing, folder: root }), /doesn't belong/);
+});
+
+test("rollback removes only an unchanged fresh checkout and retains its local branch", async (t) => {
+	const { git, checkout, pr } = await fixture(t);
+	const root = checkout("widget");
+	const fresh = await prepareWork(repo, pr, "alice");
+	const branch = git(fresh.folder, "branch", "--show-current");
+	assert.ok(fresh.rollback);
+	await fresh.rollback();
+	assert.doesNotMatch(git(root, "worktree", "list"), /oss-42-/);
+	assert.equal(git(root, "rev-parse", branch), pr.head);
+	await assert.rejects(realpath(fresh.folder), { code: "ENOENT" });
+
+	const changed = await prepareWork(repo, pr, "alice");
+	await writeFile(join(changed.folder, "progress"), "draft");
+	await assert.rejects(changed.rollback!(), /changed/);
+	assert.equal(await readFile(join(changed.folder, "progress"), "utf8"), "draft");
 });
 
 test("a changed pull request never creates a worktree or branch", async (t) => {

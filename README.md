@@ -58,6 +58,8 @@ Pi labels automatic closures **You declined**. Open the request in **History** t
 
 **Work** links to dedicated Pi Roam sessions. A task normally resumes its session if the revision is unchanged. Choose a fresh session to start over. The dashboard verifies the GitHub remote, looks for a primary checkout directly under `~/Developer`, or accepts an explicit checkout path. If multiple checkouts match, select one. Otherwise, it clones over public HTTPS. Managed clones and isolated worktrees live under `~/.local/share/pi-roam-oss-command-center/<login>/`. Projects are matched by checkout, not display name. Open the work session in Coding for local changes and the native diff view.
 
+If a new session cannot be created, the dashboard removes its unchanged checkout and keeps the branch. A changed checkout stays on disk with its path in the error. A failed first message leaves the created session in Work. Resuming a session never rolls back its checkout.
+
 **Settings → Parallel work sessions** sets a shared limit across repositories (1–16, default 3). Choose a value and approve the change. Running sessions and those awaiting input count toward the limit; the dashboard assistant does not. Lowering it never interrupts existing work. At capacity, retry individual launches when a slot opens. Approved Dependabot reviews wait in the queue and start automatically as slots become available. This setting stays on this Pi and is not included in repository rule exports.
 
 **Dependabot** reviews require approval for the listed PRs and revisions. Each session validates its own PR. Matching single-package version changes can share upstream research; ambiguous updates are reviewed separately. Merging always requires a separate approval per PR.

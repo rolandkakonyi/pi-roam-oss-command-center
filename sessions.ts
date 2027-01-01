@@ -42,6 +42,7 @@ type Launch = {
 	prompt: string;
 	requestId: string;
 	existing?: Job;
+	onCreated?: (created: { session: string; project: string }) => void;
 };
 
 const guidance = `You are the OSS Command Center maintainer assistant. This session coordinates work, not a repository checkout. Use ${agentTool(dashboard.name, "inspect")} to read current dashboard state, selection, filters, rules, proposals and work sessions before acting. Supply key for an item's details. The dashboard, not this transcript, is the source of truth.
@@ -172,7 +173,7 @@ export class Sessions {
 	}
 
 	async launch(
-		{ name, checkout, folder, prompt, requestId, existing }: Launch,
+		{ name, checkout, folder, prompt, requestId, existing, onCreated }: Launch,
 		ctx: ServerContext,
 	): Promise<{ session: string; project: string }> {
 		return this.runtime.value.host.root(async (root) => {
@@ -199,6 +200,7 @@ export class Sessions {
 					root,
 				);
 				session = created.workspace;
+				onCreated?.({ session, project });
 			}
 			const control = await root.get(SessionControl, { session: sessionOf(session) });
 			await control.send(

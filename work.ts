@@ -104,7 +104,7 @@ export async function prepareWork(
 	login: string,
 	existing?: Job,
 	checkout?: string,
-): Promise<{ folder: string; checkout: string }> {
+): Promise<{ folder: string; checkout: string; rollback?: () => Promise<void> }> {
 	if (
 		![repo.owner, login].every((v) => /^[\w-]+$/.test(v)) ||
 		!/^[\w.-]+$/.test(repo.name) ||
@@ -137,7 +137,6 @@ export async function prepareWork(
 	}
 	const root = checkout ? await checkoutRoot(checkout, slug) : await findCheckout(slug, join(home, "repos", slug));
 	const id = `oss-${item.number}-${randomUUID().slice(0, 8)}`;
-	const folder = join(worktrees, id);
 	const ref = item.kind === "pr" ? `refs/pull/${item.number}/head` : "HEAD";
 	// A job-specific ref avoids racing parallel fetches or overwriting FETCH_HEAD.
 	const temporary = `refs/pi-roam-oss-command-center/${id}`;
@@ -156,8 +155,23 @@ export async function prepareWork(
 		if (item.kind === "pr" && head !== item.head)
 			throw new Error("Pull request changed since approval. Refresh and review the new head before starting work.");
 		await mkdir(worktrees, { recursive: true });
-		await git(root, "worktree", "add", "--no-track", "-b", `feature/${id}`, folder, head);
-		return { folder: await realpath(folder), checkout: root };
+		const target = join(await realpath(worktrees), id);
+		const branch = `feature/${id}`;
+		await git(root, "worktree", "add", "--no-track", "-b", branch, target, head);
+		return {
+			folder: target,
+			checkout: root,
+			async rollback() {
+				if (
+					(await checkoutRoot(target, slug)) !== root ||
+					(await git(target, "branch", "--show-current")) !== branch ||
+					(await git(target, "rev-parse", "HEAD")) !== head ||
+					(await git(target, "status", "--porcelain", "--ignored", "--ignore-submodules=none"))
+				)
+					throw new Error("Checkout changed during launch.");
+				await git(root, "worktree", "remove", "--", target);
+			},
+		};
 	} finally {
 		await git(root, "update-ref", "-d", temporary);
 	}

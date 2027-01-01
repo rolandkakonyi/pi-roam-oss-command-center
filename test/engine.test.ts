@@ -356,6 +356,31 @@ it("shares research within approved batches, uses independent sessions and enfor
 	assert.equal(launches.length, 4);
 	assert.match(data.state.alerts[0].text, /head changed/);
 });
+it("rolls back failed batch launches but keeps a created session when delivery fails", async () => {
+	const items = [pr(1), pr(2), pr(3)];
+	const { data, send, approve, svc } = fixture(items);
+	const rolledBack: string[] = [];
+	svc.prepare = async (_, item) => ({
+		checkout: "/repo",
+		folder: item.key,
+		rollback: async () => {
+			rolledBack.push(item.key);
+		},
+	});
+	svc.sessions.launch = async ({ folder, onCreated }) => {
+		if (folder === "R#2") onCreated!({ project: "p", session: "s" });
+		throw new Error("Launch failed");
+	};
+	await send({ op: "batch", keys: items.map((i) => i.key) });
+	await approve();
+	assert.deepEqual(rolledBack, ["R#1", "R#3"]);
+	assert.deepEqual(
+		data.state.jobs.map((j) => [j.session, j.folder, j.status]),
+		[["s", "R#2", "failed"]],
+	);
+	assert.equal(data.state.alerts.filter((a) => a.text.includes("Launch failed")).length, 3);
+});
+
 it("drops non-public inventory without silently losing the last complete sync on failure", async () => {
 	const { data, github } = fixture([pr(1)]);
 	github.repos = async () => {

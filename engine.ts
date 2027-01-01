@@ -121,30 +121,57 @@ async function launch(data: Data, cmd: Extract<Command, { op: "work" }>, svc: Se
 	if (item.dependabot && !group && state.queue.some((q) => q.key === item.key))
 		throw new Error("This dependency review is already queued.");
 	const checkoutItem = linkedPR ?? item;
-	const { folder, checkout } = await svc.prepare(repo, checkoutItem, state.login, existing, cmd.checkout);
+	const { folder, checkout, rollback } = await svc.prepare(repo, checkoutItem, state.login, existing, cmd.checkout);
 	const prompt =
 		workPrompt(repo, item, state.login, cmd.action, group ? data.research[group] : undefined) +
 		(linkedPR
 			? `\nThis session also tracks PR #${linkedPR.number} at ${linkedPR.head}. Stop if its head changes.`
 			: "");
 	const startedAt = iso();
-	const result = await svc.sessions.launch(
-		{ name: workSummary(repo, item), checkout, folder, prompt, requestId: randomUUID(), existing },
-		ctx,
-	);
-	const job: Job = {
-		...result,
-		folder,
-		action: cmd.action,
-		key: checkoutItem.key,
-		status: "working",
-		head: checkoutItem.head,
-		task: { key: item.key, updatedAt: item.updatedAt },
-		updatedAt: startedAt,
-	};
-	state.jobs = [job, ...state.jobs.filter((j) => j.session !== job.session)];
-	if (item.dependabot) data.groups[job.session] = group ?? item.key;
-	return job;
+	function record(result: Pick<Job, "session" | "project">, status: Job["status"]) {
+		const job: Job = {
+			...result,
+			folder,
+			action: cmd.action,
+			key: checkoutItem.key,
+			status,
+			head: checkoutItem.head,
+			task: { key: item.key, updatedAt: item.updatedAt },
+			updatedAt: startedAt,
+		};
+		state.jobs = [job, ...state.jobs.filter((j) => j.session !== job.session)];
+		if (item.dependabot) data.groups[job.session] = group ?? item.key;
+		return job;
+	}
+	// Once Pi owns the checkout, a failed first message must not strand the session.
+	let created: Pick<Job, "session" | "project"> | undefined;
+	try {
+		const result = await svc.sessions.launch(
+			{
+				name: workSummary(repo, item),
+				checkout,
+				folder,
+				prompt,
+				requestId: randomUUID(),
+				existing,
+				onCreated: (session) => {
+					created = session;
+				},
+			},
+			ctx,
+		);
+		return record(result, "working");
+	} catch (error) {
+		if (created) record(created, "failed");
+		else if (!existing && rollback) {
+			try {
+				await rollback();
+			} catch (cleanup) {
+				throw new Error(`${reason(error)} Kept ${folder}: ${reason(cleanup)}`, { cause: error });
+			}
+		}
+		throw error;
+	}
 }
 
 async function drain(data: Data, svc: Services, ctx: Context) {
